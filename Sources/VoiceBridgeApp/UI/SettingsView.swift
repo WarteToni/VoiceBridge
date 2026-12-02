@@ -88,8 +88,9 @@ public struct SettingsView: View {
     @State private var apiKeyInput: String
     @State private var selectedPresetId: UUID?
 
-    public init(coordinator: VoiceBridgeCoordinator) {
+    public init(coordinator: VoiceBridgeCoordinator, initialSection: SettingsSection = .overview) {
         self.coordinator = coordinator
+        _selectedSection = State(initialValue: initialSection)
         _draftConfig = State(initialValue: coordinator.config)
         _apiKeyInput = State(initialValue: coordinator.loadAPIKey(for: coordinator.config.providerKind))
         _selectedPresetId = State(initialValue: coordinator.config.activePresetId)

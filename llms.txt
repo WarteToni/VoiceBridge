@@ -1,0 +1,53 @@
+# VoiceBridge — AI Agent Reference (llms.txt)
+
+> Native macOS (13+, Apple Silicon) menu bar companion for Doubao Input Method (DoubaoIme).
+> Enables Chinese voice dictation -> Doubao smart organization -> automatic in-place translation to English, German, or any custom language, plus global selection in-place translation (`Option + T`).
+> Repository: https://github.com/WarteToni/VoiceBridge
+> License: MIT
+
+## Quick Facts
+- Language & Framework: Swift 5.10+ (SwiftPM), AppKit, SwiftUI, CoreGraphics (`CGEventTap`), ApplicationServices (`AXUIElement`), Security (`Keychain`).
+- Bundle ID: `com.voicebridge.app`
+- Zero third-party Swift dependencies.
+- Secrets storage: macOS Keychain (`service: com.voicebridge.app`, `account: api-key-<providerKind>`). Never stored in `UserDefaults` or repo files.
+- Non-sensitive settings storage: `UserDefaults` key `com.voicebridge.app.config.v1` (JSON-encoded `AppConfig`).
+
+## User-Facing Modes & Default Hotkeys
+1. Pure Chinese dictation: `Right Option + Right Command` (Doubao native push-to-talk; untouched when auto-translate toggle is OFF).
+2. One-shot voice-to-translation (recommended with Karabiner-Elements): `Right Shift + Right Command` -> Karabiner sends `F19` (keyCode 80, swallowed by VoiceBridge to arm 2s one-shot translation) + hardware `Right Option + Right Command` (for Doubao) -> Doubao records & organizes Chinese -> VoiceBridge captures delta and replaces it in-place with translated text.
+3. Zero-dependency mode: Toggle "Auto-Translate" ON in menu bar (or tap `Right Shift + Right Command`), then hold Doubao's native `Right Option + Right Command`.
+4. Cycle language preset: `Control + Option + L` (`EN`, `EN·Mail`, `DE`, `DE·Sie`, plus user-added presets).
+5. In-place selection translate (Scheme A): `Option + T` (copies selection via `Cmd+C`, translates, pastes back via `Cmd+V`, restores original clipboard).
+6. Cancel active translation: `Esc` (keeps Doubao's original Chinese text).
+
+## Key Files Map
+- `Package.swift`: SwiftPM manifest (`VoiceBridgeCore` library, `VoiceBridgeApp` executable, `VoiceBridgeCoreTests` XCTest suite).
+- `Sources/VoiceBridgeCore/Models/AppConfig.swift`: Config schema (`schemaVersion = 2`), provider templates (DeepSeek, Volcengine Doubao Ark, OpenAI, Gemini), trigger modes, `AppConfigStore`.
+- `Sources/VoiceBridgeCore/Models/TranslationPreset.swift`: Built-in CN<->EN / CN<->DE presets and quick-add templates (JP/FR/KR/ES/EN-DE).
+- `Sources/VoiceBridgeCore/Models/HotkeyCombo.swift`: Side-specific modifier matching (`leftCommand`/`rightCommand`, `leftOption`/`rightOption`, `leftShift`/`rightShift`, etc.).
+- `Sources/VoiceBridgeCore/Services/PromptBuilder.swift`: Bidirectional translation system prompt + tone instruction + global glossary injection.
+- `Sources/VoiceBridgeCore/Services/TranslationClient.swift`: Async HTTP client supporting OpenAI-compatible (`/chat/completions`) and Gemini native (`/v1beta/models/{model}:generateContent`).
+- `Sources/VoiceBridgeCore/Services/TextDiffEngine.swift`: UTF-16 prefix/suffix diff computing exact macOS `AXSelectedTextRange` insertion delta.
+- `Sources/VoiceBridgeCore/Services/BridgeStateMachine.swift`: Pure deterministic state machine for HUD capture flow.
+- `Sources/VoiceBridgeApp/System/HotkeyMonitor.swift`: `CGEventTap` decoding exact macOS `IOLLEvent.h` left/right hardware modifier bitmasks (`0x01..0x40, 0x2000`) + `F19` (keyCode 80) listener.
+- `Sources/VoiceBridgeApp/System/AccessibilityTextBridge.swift`: Reads focused `AXUIElement` text/selection, sets `AXManualAccessibility = true` for Chromium/Electron apps, verifies UTF-16 range selection.
+- `Sources/VoiceBridgeApp/System/PasteboardService.swift`: Full multi-type `NSPasteboardItem` snapshot & delayed restore around synthetic `Cmd+C` / `Cmd+V` / `Cmd+Z`.
+- `Sources/VoiceBridgeApp/Coordinator/VoiceBridgeCoordinator+NativeIntercept.swift`: Dual-channel capture (AX diff + Pasteboard polling) with stability debounce and 3-tier replacement (AX range -> `Cmd+Z` + `Cmd+V` -> clipboard fallback).
+- `Sources/VoiceBridgeApp/UI/ScreenshotRenderer.swift`: Deterministic 2x Retina SwiftUI documentation screenshot generator (`--render-screenshots <dir>`).
+- `docs/karabiner-voicebridge.json`: Karabiner-Elements complex modification rule for `Right Cmd + Right Shift -> F19 + Right Cmd + Right Opt`.
+- `scripts/install-karabiner-rule.py`: Idempotently backs up `~/.config/karabiner/karabiner.json` and enables the VoiceBridge rule in the active profile.
+- `scripts/build-app.sh`: Builds release binary, generates 1024px `AppIcon.icns`, bundles `dist/VoiceBridge.app`, ad-hoc signs, supports `--install` and `--zip`.
+
+## Standard Commands for AI Agents
+- Run all unit tests: `swift test`
+- Build app bundle only: `./scripts/build-app.sh`
+- Build & install to `/Applications`: `./scripts/build-app.sh --install`
+- Build & package Release zip: `./scripts/build-app.sh --zip`
+- Install & enable Karabiner dual-key rule: `python3 scripts/install-karabiner-rule.py`
+- Regenerate clean Retina docs screenshots: `swift build && .build/debug/VoiceBridgeApp --render-screenshots docs/images`
+- Fix stale Accessibility TCC after ad-hoc rebuild: `tccutil reset Accessibility com.voicebridge.app && open /Applications/VoiceBridge.app`
+
+## Critical Troubleshooting Rules
+- Global hotkeys only require macOS **Accessibility** (`AXIsProcessTrusted`) because `HotkeyMonitor` uses `.defaultTap`. Do NOT treat `CGPreflightListenEventAccess()` (Input Monitoring) returning `false` as a blocker if `isAccessibilityGranted && isMonitorRunning` is true.
+- Because local builds use ad-hoc signing (`codesign --sign -`), macOS TCC binds Accessibility permission to the binary CDHash. After any rebuild, run `tccutil reset Accessibility com.voicebridge.app` and re-grant once.
+- Always ensure only one installed copy exists (prefer `/Applications/VoiceBridge.app`) to avoid LaunchServices / TCC ambiguity.

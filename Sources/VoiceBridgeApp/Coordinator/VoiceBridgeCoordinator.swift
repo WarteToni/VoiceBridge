@@ -23,7 +23,7 @@ public final class VoiceBridgeCoordinator: ObservableObject {
     public var onOpenSettingsRequested: (() -> Void)?
 
     let configStore: AppConfigStore
-    let keychainStore: KeychainStore
+    let keychainStore: any SecretStore
     let translationClient: TranslationClient
     let hotkeyMonitor: HotkeyMonitor
     let doubaoTrigger: DoubaoTrigger
@@ -51,7 +51,7 @@ public final class VoiceBridgeCoordinator: ObservableObject {
 
     public init(
         configStore: AppConfigStore = AppConfigStore(),
-        keychainStore: KeychainStore = KeychainStore(),
+        keychainStore: any SecretStore = KeychainStore(),
         translationClient: TranslationClient = TranslationClient()
     ) {
         self.configStore = configStore
@@ -225,5 +225,32 @@ public final class VoiceBridgeCoordinator: ObservableObject {
         ))
         history = historyStore.items
         onMenuStateChanged?()
+    }
+
+    func applyDemoPreviewState() {
+        isAccessibilityGranted = true
+        isInputMonitoringGranted = true
+        isMonitorRunning = true
+        lastDetectedChordPreview = "一键直译已触发（F19 → EN）"
+        history = [
+            HistoryItem(
+                presetName: "中 ↔ 英（商务邮件）",
+                presetShortLabel: "EN·Mail",
+                sourceText: "明天下午三点方便发一份更新后的报价单给我吗？谢谢！",
+                translatedText: "Could you please send me the updated quotation by 3:00 PM tomorrow? Thank you!"
+            ),
+            HistoryItem(
+                presetName: "中 ↔ 德（正式 Sie）",
+                presetShortLabel: "DE·Sie",
+                sourceText: "感谢您的来信，我们下周二上午可以安排线上会议。",
+                translatedText: "Vielen Dank für Ihre Nachricht. Wir können am nächsten Dienstagvormittag gerne ein Online-Meeting vereinbaren."
+            ),
+            HistoryItem(
+                presetName: "中 ↔ 英（自然）",
+                presetShortLabel: "EN",
+                sourceText: "这个方案整体没问题，我们下午同步一下细节。",
+                translatedText: "This plan looks solid overall—let's sync on the details this afternoon."
+            )
+        ]
     }
 }
