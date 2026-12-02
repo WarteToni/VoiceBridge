@@ -1,0 +1,46 @@
+{
+  "title": "VoiceBridge: 右⌘+右⇧ 一键语音输入中文直译英文/德文",
+  "rules": [
+    {
+      "description": "按住 右⌘ + 右⇧：直接启动豆包语音并通知 VoiceBridge 单次自动翻译（右⌘+右⌥ 保持纯中文）",
+      "manipulators": [
+        {
+          "type": "basic",
+          "from": {
+            "key_code": "right_shift",
+            "modifiers": {
+              "mandatory": ["right_command"]
+            }
+          },
+          "to": [
+            {
+              "key_code": "f19"
+            },
+            {
+              "key_code": "right_option",
+              "modifiers": ["right_command"]
+            }
+          ]
+        },
+        {
+          "type": "basic",
+          "from": {
+            "key_code": "right_command",
+            "modifiers": {
+              "mandatory": ["right_shift"]
+            }
+          },
+          "to": [
+            {
+              "key_code": "f19"
+            },
+            {
+              "key_code": "right_option",
+              "modifiers": ["right_command"]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
