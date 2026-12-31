@@ -46,9 +46,9 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
     public var onOpenSettingsRequested: (() -> Void)?
     public var onPrimaryActionRequested: ((PassiveHUDActionMode) -> Void)?
 
-    private static let orbDiameter: CGFloat = 38
-    private static let compactPillHeight: CGFloat = 38
-    private static let compactMinWidth: CGFloat = 188
+    private static let orbDiameter: CGFloat = 40
+    private static let compactPillHeight: CGFloat = 40
+    private static let compactMinWidth: CGFloat = 192
     private static let compactMaxWidth: CGFloat = 440
     private static let expandedCardWidth: CGFloat = 480
     private static let expandedCardHeight: CGFloat = 116
@@ -506,6 +506,8 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
             divider.isHidden = true
             scrollView.isHidden = true
             accentStrip.isHidden = true
+            visualEffect.layer?.backgroundColor = NSColor.clear.cgColor
+            visualEffect.layer?.borderWidth = 0
 
         case .compactPill:
             targetHeight = Self.compactPillHeight
@@ -516,8 +518,10 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
             scrollView.isHidden = true
             accentStrip.isHidden = true
             statusBadgeLabel.isHidden = true
+            visualEffect.layer?.backgroundColor = NSColor(calibratedRed: 0.055, green: 0.059, blue: 0.075, alpha: 0.94).cgColor
+            visualEffect.layer?.borderWidth = 0.8
             topRowLeadingConstraint.constant = Self.orbDiameter + 4
-            topRowTopConstraint.constant = 7
+            topRowTopConstraint.constant = 8
 
         case .expandedCard:
             targetHeight = Self.expandedCardHeight
@@ -528,6 +532,8 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
             scrollView.isHidden = false
             accentStrip.isHidden = false
             statusBadgeLabel.isHidden = false
+            visualEffect.layer?.backgroundColor = NSColor(calibratedRed: 0.065, green: 0.070, blue: 0.088, alpha: 0.96).cgColor
+            visualEffect.layer?.borderWidth = 0.8
             topRowLeadingConstraint.constant = 14
             topRowTopConstraint.constant = 11
         }

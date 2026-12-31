@@ -111,6 +111,14 @@ public struct TranslationPreset: Codable, Equatable, Identifiable, Sendable {
             targetLanguage: "German",
             isBidirectional: true,
             toneInstruction: "Professional business phrasing; use formal 'Sie' when translating into German."
+        ),
+        TranslationPreset(
+            name: "中 ↔ 繁（港台）",
+            shortLabel: "ZH·TW",
+            sourceLanguage: "Simplified Chinese",
+            targetLanguage: "Traditional Chinese",
+            isBidirectional: true,
+            toneInstruction: "Use natural Traditional Chinese terminology and punctuation."
         )
     ]
 }

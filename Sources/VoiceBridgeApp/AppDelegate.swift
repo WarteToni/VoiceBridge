@@ -86,6 +86,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             onQuit: { NSApp.terminate(nil) }
         )
         popover = NSPopover()
+        popover.appearance = NSAppearance(named: .darkAqua)
         popover.behavior = .transient
         popover.animates = true
         popover.contentViewController = NSHostingController(rootView: contentView)
@@ -125,11 +126,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         if settingsWindow == nil {
             let hosting = NSHostingController(rootView: SettingsView(coordinator: coordinator))
             let window = NSWindow(contentViewController: hosting)
+            window.appearance = NSAppearance(named: .darkAqua)
             window.title = "VoiceBridge"
             window.titleVisibility = .hidden
             window.titlebarAppearsTransparent = true
+            window.backgroundColor = NSColor(calibratedRed: 0.067, green: 0.071, blue: 0.086, alpha: 1.0)
             window.styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]
-            window.setContentSize(NSSize(width: 790, height: 550))
+            window.setContentSize(NSSize(width: 810, height: 560))
             window.center()
             window.isReleasedWhenClosed = false
             settingsWindow = window

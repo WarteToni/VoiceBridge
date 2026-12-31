@@ -19,6 +19,20 @@ public struct ProviderTemplate: Equatable, Identifiable, Sendable {
     public let baseURL: String
     public let defaultModel: String
 
+    public init(
+        id: String,
+        name: String,
+        kind: APIProviderKind,
+        baseURL: String,
+        defaultModel: String
+    ) {
+        self.id = id
+        self.name = name
+        self.kind = kind
+        self.baseURL = baseURL
+        self.defaultModel = defaultModel
+    }
+
     public static let all: [ProviderTemplate] = [
         ProviderTemplate(
             id: "zhipu-glm",

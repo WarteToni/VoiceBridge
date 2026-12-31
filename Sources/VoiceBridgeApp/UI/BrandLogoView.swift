@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Vector SwiftUI brand mark matching the generated AppIcon.icns.
+/// Precision obsidian-glass pure-vector brand mark matching the floating VectorOrbView.
 public struct BrandLogoView: View {
     public var size: CGFloat
 
@@ -11,54 +11,82 @@ public struct BrandLogoView: View {
 
     public var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: size * 0.24, style: .continuous)
+            // Deep obsidian squircle with subtle top specular glow
+            RoundedRectangle(cornerRadius: size * 0.25, style: .continuous)
                 .fill(
                     LinearGradient(
                         colors: [
-                            Color(red: 0.11, green: 0.14, blue: 0.36),
-                            Color(red: 0.22, green: 0.27, blue: 0.72),
-                            Color(red: 0.45, green: 0.25, blue: 0.80)
+                            Color(red: 0.11, green: 0.125, blue: 0.165),
+                            Color(red: 0.055, green: 0.06, blue: 0.08)
                         ],
-                        startPoint: .bottomLeading,
-                        endPoint: .topTrailing
+                        startPoint: .top,
+                        endPoint: .bottom
                     )
                 )
                 .overlay(
                     RadialGradient(
                         colors: [
-                            Color(red: 0.30, green: 0.86, blue: 1.0).opacity(0.38),
+                            VBTheme.accentIce.opacity(0.28),
                             Color.clear
                         ],
-                        center: .topTrailing,
-                        startRadius: 2,
-                        endRadius: size * 0.8
+                        center: .top,
+                        startRadius: 1,
+                        endRadius: size * 0.78
                     )
-                    .clipShape(RoundedRectangle(cornerRadius: size * 0.24, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: size * 0.25, style: .continuous))
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: size * 0.24, style: .continuous)
-                        .stroke(Color.white.opacity(0.28), lineWidth: max(0.8, size * 0.02))
+                    RoundedRectangle(cornerRadius: size * 0.25, style: .continuous)
+                        .stroke(
+                            LinearGradient(
+                                colors: [
+                                    Color.white.opacity(0.32),
+                                    Color.white.opacity(0.08),
+                                    Color.white.opacity(0.03)
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            lineWidth: max(0.8, size * 0.022)
+                        )
                 )
 
-            HStack(spacing: size * 0.065) {
-                HStack(alignment: .center, spacing: size * 0.045) {
-                    Capsule().fill(.white).frame(width: size * 0.065, height: size * 0.18)
-                    Capsule().fill(.white).frame(width: size * 0.065, height: size * 0.34)
-                    Capsule().fill(.white).frame(width: size * 0.065, height: size * 0.24)
-                }
+            // Crisp vector inner orbital ring + symmetric diamond voice-wave bridge
+            Circle()
+                .stroke(
+                    LinearGradient(
+                        colors: [
+                            VBTheme.accentIce.opacity(0.85),
+                            Color.white.opacity(0.20),
+                            VBTheme.accentIce.opacity(0.10)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: max(1.1, size * 0.034)
+                )
+                .frame(width: size * 0.68, height: size * 0.68)
 
-                RoundedRectangle(cornerRadius: size * 0.09, style: .continuous)
-                    .fill(Color(red: 0.36, green: 0.89, blue: 1.0))
-                    .frame(width: size * 0.30, height: size * 0.30)
-                    .overlay(
-                        Text("A")
-                            .font(.system(size: size * 0.19, weight: .heavy, design: .rounded))
-                            .foregroundColor(Color(red: 0.09, green: 0.13, blue: 0.34))
-                    )
+            HStack(alignment: .center, spacing: size * 0.055) {
+                Capsule()
+                    .fill(VBTheme.accentIce.opacity(0.85))
+                    .frame(width: size * 0.055, height: size * 0.14)
+                Capsule()
+                    .fill(Color.white.opacity(0.92))
+                    .frame(width: size * 0.055, height: size * 0.27)
+                Capsule()
+                    .fill(Color.white)
+                    .frame(width: size * 0.060, height: size * 0.36)
+                Capsule()
+                    .fill(Color.white.opacity(0.92))
+                    .frame(width: size * 0.055, height: size * 0.27)
+                Capsule()
+                    .fill(VBTheme.accentIce.opacity(0.85))
+                    .frame(width: size * 0.055, height: size * 0.14)
             }
         }
         .frame(width: size, height: size)
-        .shadow(color: Color(red: 0.22, green: 0.26, blue: 0.70).opacity(0.32), radius: size * 0.14, y: size * 0.06)
+        .shadow(color: Color.black.opacity(0.45), radius: size * 0.14, y: size * 0.06)
     }
 }
 
@@ -70,26 +98,22 @@ public enum MenuBarIconFactory {
             NSColor.labelColor.setFill()
             NSColor.labelColor.setStroke()
 
+            let ring = NSBezierPath(ovalIn: rect.insetBy(dx: 1.6, dy: 1.6))
+            ring.lineWidth = 1.35
+            ring.stroke()
+
             let bars: [(x: CGFloat, h: CGFloat)] = [
-                (2.4, 5.4),
-                (5.6, 10.6),
-                (8.8, 7.6)
+                (5.4, 4.6),
+                (8.1, 8.6),
+                (10.8, 4.6)
             ]
             for bar in bars {
-                let barRect = NSRect(x: bar.x, y: rect.midY - bar.h / 2, width: 2.0, height: bar.h)
-                NSBezierPath(roundedRect: barRect, xRadius: 1.0, yRadius: 1.0).fill()
+                let barRect = NSRect(x: bar.x, y: rect.midY - bar.h / 2, width: 1.7, height: bar.h)
+                NSBezierPath(roundedRect: barRect, xRadius: 0.85, yRadius: 0.85).fill()
             }
 
-            let badgeRect = NSRect(x: 11.4, y: rect.midY - 4.2, width: 5.4, height: 8.4)
-            let badgePath = NSBezierPath(roundedRect: badgeRect, xRadius: 2.0, yRadius: 2.0)
-            badgePath.lineWidth = 1.4
-            badgePath.stroke()
-
-            let dotRect = NSRect(x: 13.1, y: rect.midY - 1.1, width: 2.0, height: 2.0)
-            NSBezierPath(ovalIn: dotRect).fill()
-
             if hasWarning {
-                let warnRect = NSRect(x: 13.0, y: 12.2, width: 4.0, height: 4.0)
+                let warnRect = NSRect(x: 13.0, y: 12.6, width: 3.8, height: 3.8)
                 NSBezierPath(ovalIn: warnRect).fill()
             }
             return true

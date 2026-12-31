@@ -22,30 +22,31 @@ public struct OverviewSettingsTab: View {
                 sandboxCard
                 generalTogglesCard
             }
-            .padding(20)
+            .padding(22)
         }
     }
 
     private var headerBanner: some View {
         HStack(spacing: 14) {
-            BrandLogoView(size: 50)
+            BrandLogoView(size: 46)
             VStack(alignment: .leading, spacing: 3) {
-                Text("欢迎使用 VoiceBridge")
-                    .font(.system(size: 18, weight: .bold, design: .rounded))
-                Text("豆包语音输入法的多语言翻译伴侣 · 支持中↔英、中↔德与商务邮件润色")
+                Text("VoiceBridge")
+                    .font(.system(size: 19, weight: .bold, design: .rounded))
+                    .foregroundColor(VBTheme.textPrimary)
+                Text("豆包语音输入法的多语言实时翻译伴侣 · 说中文，直出地道外语")
                     .font(.system(size: 12))
-                    .foregroundColor(.secondary)
+                    .foregroundColor(VBTheme.textSecondary)
             }
             Spacer()
         }
-        .padding(.top, 6)
+        .padding(.top, 4)
     }
 
     private var statusSummaryGrid: some View {
         HStack(spacing: 10) {
             statusTile(
-                icon: "checkmark.shield.fill",
-                color: coordinator.isHotkeyEngineReady ? .green : .orange,
+                icon: "checkmark.shield",
+                accent: coordinator.isHotkeyEngineReady ? VBTheme.success : VBTheme.warning,
                 title: "热键监听",
                 value: coordinator.isHotkeyEngineReady ? "运行中" : "待授权",
                 action: { onJumpToSection(.hotkeys) }
@@ -53,8 +54,8 @@ public struct OverviewSettingsTab: View {
 
             let hasKey = !coordinator.loadAPIKey(for: draftConfig).isEmpty
             statusTile(
-                icon: "cpu.fill",
-                color: hasKey ? .indigo : .orange,
+                icon: "cpu",
+                accent: hasKey ? VBTheme.accentIce : VBTheme.warning,
                 title: "翻译引擎",
                 value: hasKey ? draftConfig.modelName : "未填 Key",
                 action: { onJumpToSection(.api) }
@@ -62,7 +63,7 @@ public struct OverviewSettingsTab: View {
 
             statusTile(
                 icon: "globe",
-                color: .cyan,
+                accent: VBTheme.accentSoft,
                 title: "当前预设",
                 value: draftConfig.activePreset.shortLabel,
                 action: { onJumpToSection(.presets) }
@@ -70,36 +71,41 @@ public struct OverviewSettingsTab: View {
         }
     }
 
-    private func statusTile(icon: String, color: Color, title: String, value: String, action: @escaping () -> Void) -> some View {
+    private func statusTile(icon: String, accent: Color, title: String, value: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 10) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .fill(color.opacity(0.16))
+                        .fill(accent.opacity(0.13))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                .stroke(accent.opacity(0.26), lineWidth: 0.7)
+                        )
                     Image(systemName: icon)
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundColor(color)
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundColor(accent)
                 }
                 .frame(width: 34, height: 34)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .font(.system(size: 11))
-                        .foregroundColor(.secondary)
+                        .font(.system(size: 10.5))
+                        .foregroundColor(VBTheme.textTertiary)
                     Text(value)
-                        .font(.system(size: 12.5, weight: .semibold))
-                        .foregroundColor(.primary)
+                        .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                        .foregroundColor(VBTheme.textPrimary)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                 }
-                Spacer()
+                Spacer(minLength: 0)
             }
             .padding(11)
             .background(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(Color(nsColor: .controlBackgroundColor))
+                    .fill(VBTheme.surface)
                     .overlay(
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .stroke(Color.primary.opacity(0.08), lineWidth: 1)
+                            .stroke(VBTheme.rimGradient, lineWidth: 0.8)
                     )
             )
         }
@@ -109,15 +115,17 @@ public struct OverviewSettingsTab: View {
     private var sandboxCard: some View {
         SettingsCard(
             title: "实时试译沙盒",
-            subtitle: "可以直接在下方用豆包语音输入中文（或打字），立即测试当前「\(draftConfig.activePreset.name)」翻译效果"
+            subtitle: "可以直接在下方用豆包语音输入中文，立即测试当前「\(draftConfig.activePreset.name)」效果与延迟"
         ) {
             VStack(alignment: .leading, spacing: 10) {
                 TextEditor(text: $sandboxInput)
                     .font(.system(size: 13))
-                    .frame(height: 64)
-                    .padding(6)
-                    .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.primary.opacity(0.12), lineWidth: 1))
+                    .foregroundColor(VBTheme.textPrimary)
+                    .scrollContentBackground(.hidden)
+                    .frame(height: 62)
+                    .padding(8)
+                    .background(VBTheme.inputWell, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(Color.white.opacity(0.09), lineWidth: 0.8))
 
                 HStack(spacing: 10) {
                     Button {
@@ -127,19 +135,18 @@ public struct OverviewSettingsTab: View {
                             if isTranslatingSandbox {
                                 ProgressView().controlSize(.small)
                             } else {
-                                Image(systemName: "wand.and.stars")
+                                Image(systemName: "sparkles")
                             }
-                            Text(isTranslatingSandbox ? "翻译中…" : "立即试译（\(draftConfig.activePreset.shortLabel)）")
+                            Text(isTranslatingSandbox ? "翻译中…" : "立即试译 · \(draftConfig.activePreset.shortLabel)")
                         }
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(Color(red: 0.27, green: 0.35, blue: 0.86))
+                    .buttonStyle(VBPrimaryButtonStyle(compact: true))
                     .disabled(isTranslatingSandbox || sandboxInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
 
                     if !sandboxMeta.isEmpty {
                         Text(sandboxMeta)
-                            .font(.system(size: 11.5))
-                            .foregroundColor(sandboxMeta.hasPrefix("✓") ? .green : .red)
+                            .font(.system(size: 11.5, design: .monospaced))
+                            .foregroundColor(sandboxMeta.hasPrefix("✓") ? VBTheme.success : VBTheme.danger)
                             .lineLimit(1)
                     }
                     Spacer()
@@ -149,27 +156,33 @@ public struct OverviewSettingsTab: View {
                     HStack(alignment: .top, spacing: 8) {
                         Text(sandboxOutput)
                             .font(.system(size: 13, weight: .medium))
+                            .foregroundColor(VBTheme.textPrimary)
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         Button {
                             coordinator.copyToClipboard(sandboxOutput)
                         } label: {
                             Image(systemName: "doc.on.doc")
+                                .foregroundColor(VBTheme.textSecondary)
                         }
-                        .buttonStyle(.borderless)
+                        .buttonStyle(.plain)
                         .help("复制译文")
                     }
-                    .padding(10)
-                    .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+                    .padding(11)
+                    .background(
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .fill(VBTheme.accentIce.opacity(0.09))
+                            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(VBTheme.accentIce.opacity(0.25), lineWidth: 0.8))
+                    )
                 }
             }
         }
     }
 
     private var generalTogglesCard: some View {
-        SettingsCard(title: "常规与行为") {
-            VStack(alignment: .leading, spacing: 10) {
-                Toggle("登录 macOS 时自动启动 VoiceBridge", isOn: Binding(
+        SettingsCard(title: "常规与反馈") {
+            VStack(alignment: .leading, spacing: 11) {
+                toggleRow("登录 macOS 时自动启动 VoiceBridge", isOn: Binding(
                     get: { launchAtLogin },
                     set: { newValue in
                         do {
@@ -184,25 +197,44 @@ public struct OverviewSettingsTab: View {
                 if !launchError.isEmpty {
                     Text(launchError)
                         .font(.system(size: 11))
-                        .foregroundColor(.orange)
+                        .foregroundColor(VBTheme.warning)
                 }
 
-                Toggle("粘贴译文后自动还原原剪贴板内容（不污染剪贴板）", isOn: Binding(
+                Divider().opacity(0.2)
+
+                toggleRow("粘贴译文后自动还原原剪贴板内容（不污染剪贴板历史）", isOn: Binding(
                     get: { draftConfig.restoreClipboardAfterPaste },
                     set: { draftConfig.restoreClipboardAfterPaste = $0; onSave() }
                 ))
 
-                Toggle("切换语言与划词翻译时显示顶部轻提示", isOn: Binding(
+                Divider().opacity(0.2)
+
+                toggleRow("翻译完成与切换语言时显示极简状态提示", isOn: Binding(
                     get: { draftConfig.showToastNotifications },
                     set: { draftConfig.showToastNotifications = $0; onSave() }
                 ))
 
-                Toggle("极轻原生提示音（开始聆听 / 翻译完成 / 需补救时提醒）", isOn: Binding(
+                Divider().opacity(0.2)
+
+                toggleRow("极轻原生提示音（开始聆听 / 替换完成 / 需补救时提醒）", isOn: Binding(
                     get: { draftConfig.enableSoundFeedback },
                     set: { draftConfig.enableSoundFeedback = $0; onSave() }
                 ))
             }
-            .font(.system(size: 12.5))
+        }
+    }
+
+    private func toggleRow(_ title: String, isOn: Binding<Bool>) -> some View {
+        HStack {
+            Text(title)
+                .font(.system(size: 12.5))
+                .foregroundColor(VBTheme.textPrimary.opacity(0.92))
+            Spacer()
+            Toggle("", isOn: isOn)
+                .toggleStyle(.switch)
+                .tint(VBTheme.accentIce)
+                .controlSize(.small)
+                .labelsHidden()
         }
     }
 
@@ -215,7 +247,7 @@ public struct OverviewSettingsTab: View {
             do {
                 let res = try await coordinator.translatePreview(text: text)
                 sandboxOutput = res.output
-                sandboxMeta = "✓ 耗时 \(res.latencyMs) ms"
+                sandboxMeta = "✓ \(res.latencyMs) ms"
             } catch {
                 sandboxMeta = "⚠ \(error.localizedDescription)"
             }

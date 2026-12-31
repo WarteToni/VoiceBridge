@@ -1,30 +1,6 @@
 import SwiftUI
 import VoiceBridgeCore
 
-public struct KeycapBadge: View {
-    let text: String
-
-    public init(_ text: String) {
-        self.text = text
-    }
-
-    public var body: some View {
-        Text(text)
-            .font(.system(size: 10.5, weight: .medium, design: .monospaced))
-            .foregroundColor(.secondary)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .fill(Color.primary.opacity(0.06))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 5, style: .continuous)
-                            .stroke(Color.primary.opacity(0.12), lineWidth: 0.7)
-                    )
-            )
-    }
-}
-
 public struct MenuBarPopoverView: View {
     @ObservedObject var coordinator: VoiceBridgeCoordinator
     let onOpenSettings: () -> Void
@@ -52,22 +28,27 @@ public struct MenuBarPopoverView: View {
         }
         .padding(14)
         .frame(width: 356)
+        .background(VBTheme.canvas)
+        .preferredColorScheme(.dark)
     }
 
     private var headerBar: some View {
         HStack(spacing: 10) {
             BrandLogoView(size: 32)
 
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text("VoiceBridge")
-                    .font(.system(size: 14, weight: .bold, design: .rounded))
+                    .font(.system(size: 13.5, weight: .bold, design: .rounded))
+                    .foregroundColor(VBTheme.textPrimary)
                 HStack(spacing: 5) {
                     Circle()
                         .fill(statusDotColor)
-                        .frame(width: 6.5, height: 6.5)
+                        .frame(width: 6, height: 6)
+                        .shadow(color: statusDotColor.opacity(0.6), radius: 3)
                     Text(statusSubtitle)
                         .font(.system(size: 11))
-                        .foregroundColor(.secondary)
+                        .foregroundColor(VBTheme.textSecondary)
+                        .lineLimit(1)
                 }
             }
 
@@ -77,43 +58,39 @@ public struct MenuBarPopoverView: View {
                 onClosePopover()
                 onOpenSettings()
             }) {
-                Image(systemName: "gearshape.fill")
-                    .font(.system(size: 13))
+                Image(systemName: "slider.horizontal.3")
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundColor(VBTheme.textSecondary)
                     .frame(width: 28, height: 28)
+                    .background(VBTheme.surface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(Color.white.opacity(0.08), lineWidth: 0.7))
             }
-            .buttonStyle(.borderless)
-            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
-            .help("偏好设置 (⌘,)")
+            .buttonStyle(.plain)
+            .help("偏好设置")
 
             Button(action: onQuit) {
                 Image(systemName: "power")
-                    .font(.system(size: 12.5, weight: .semibold))
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(VBTheme.textSecondary)
                     .frame(width: 28, height: 28)
+                    .background(VBTheme.surface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(Color.white.opacity(0.08), lineWidth: 0.7))
             }
-            .buttonStyle(.borderless)
-            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
+            .buttonStyle(.plain)
             .help("退出 VoiceBridge")
         }
     }
 
     private var statusDotColor: Color {
-        if !coordinator.isHotkeyEngineReady {
-            return .orange
-        }
-        if coordinator.loadAPIKey(for: coordinator.config).isEmpty {
-            return .yellow
-        }
-        return .green
+        if !coordinator.isHotkeyEngineReady { return VBTheme.warning }
+        if coordinator.loadAPIKey(for: coordinator.config).isEmpty { return VBTheme.warning }
+        return VBTheme.success
     }
 
     private var statusSubtitle: String {
-        if !coordinator.isHotkeyEngineReady {
-            return "需要辅助功能权限"
-        }
-        if coordinator.loadAPIKey(for: coordinator.config).isEmpty {
-            return "尚未配置 API Key"
-        }
-        return "\(coordinator.config.modelName) · 监听中"
+        if !coordinator.isHotkeyEngineReady { return "需要辅助功能权限" }
+        if coordinator.loadAPIKey(for: coordinator.config).isEmpty { return "尚未配置 API Key" }
+        return "\(coordinator.config.modelName) · 就绪"
     }
 
     private var permissionAlertBanner: some View {
@@ -121,29 +98,30 @@ public struct MenuBarPopoverView: View {
             onClosePopover()
             onOpenSettings()
         } label: {
-            HStack(spacing: 8) {
+            HStack(spacing: 9) {
                 Image(systemName: "exclamationmark.shield.fill")
-                    .foregroundColor(.orange)
-                VStack(alignment: .leading, spacing: 1) {
+                    .font(.system(size: 14))
+                    .foregroundColor(VBTheme.warning)
+                VStack(alignment: .leading, spacing: 1.5) {
                     Text("请先授予「辅助功能」权限")
                         .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundColor(.primary)
-                    Text("点击前往设置授权并激活全局热键监听")
+                        .foregroundColor(VBTheme.textPrimary)
+                    Text("点击前往设置激活全局热键监听")
                         .font(.system(size: 10.5))
-                        .foregroundColor(.secondary)
+                        .foregroundColor(VBTheme.textSecondary)
                 }
                 Spacer()
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 11))
-                    .foregroundColor(.secondary)
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundColor(VBTheme.textTertiary)
             }
             .padding(10)
             .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(Color.orange.opacity(0.12))
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .fill(VBTheme.warning.opacity(0.10))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .stroke(Color.orange.opacity(0.35), lineWidth: 1)
+                        RoundedRectangle(cornerRadius: 11, style: .continuous)
+                            .stroke(VBTheme.warning.opacity(0.35), lineWidth: 0.8)
                     )
             )
         }
@@ -153,16 +131,22 @@ public struct MenuBarPopoverView: View {
     private var autoTranslateToggleCard: some View {
         let enabled = coordinator.config.isAutoTranslateEnabled
         return HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(enabled ? "豆包语音自动翻译：已开启" : "豆包直出中文（翻译已暂停）")
-                    .font(.system(size: 12.5, weight: .semibold))
+            VStack(alignment: .leading, spacing: 2.5) {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(enabled ? VBTheme.accentIce : VBTheme.textTertiary)
+                        .frame(width: 6, height: 6)
+                    Text(enabled ? "豆包语音自动翻译" : "豆包直出中文")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundColor(VBTheme.textPrimary)
+                }
                 Text(
                     enabled
-                        ? "按住 \(coordinator.config.doubaoNativeHotkey.displayString) 说话 → 松手自动变为 \(coordinator.config.activePreset.shortLabel)"
-                        : "按住 \(coordinator.config.doubaoNativeHotkey.displayString) 说话 → 豆包原样输出中文"
+                        ? "按住 \(coordinator.config.doubaoNativeHotkey.displayString) → 整理后自动变为 \(coordinator.config.activePreset.shortLabel)"
+                        : "按住 \(coordinator.config.doubaoNativeHotkey.displayString) 输出中文 · 右⇧+右⌘ 直译外语"
                 )
                 .font(.system(size: 10.5))
-                .foregroundColor(.secondary)
+                .foregroundColor(VBTheme.textSecondary)
                 .lineLimit(1)
             }
             Spacer()
@@ -171,15 +155,18 @@ public struct MenuBarPopoverView: View {
                 set: { coordinator.setAutoTranslateEnabled($0) }
             ))
             .toggleStyle(.switch)
+            .tint(VBTheme.accentIce)
             .labelsHidden()
+            .controlSize(.small)
         }
-        .padding(10)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
         .background(
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .fill(enabled ? Color.accentColor.opacity(0.11) : Color.primary.opacity(0.05))
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(enabled ? VBTheme.surfaceElevated : VBTheme.surface)
                 .overlay(
-                    RoundedRectangle(cornerRadius: 11, style: .continuous)
-                        .stroke(enabled ? Color.accentColor.opacity(0.4) : Color.primary.opacity(0.08), lineWidth: 1)
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(enabled ? VBTheme.activeRimGradient : VBTheme.rimGradient, lineWidth: 0.85)
                 )
         )
     }
@@ -187,9 +174,9 @@ public struct MenuBarPopoverView: View {
     private var presetGridSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("目标语言预设")
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundColor(.secondary)
+                Text("目标语言")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(VBTheme.textTertiary)
                 Spacer()
                 KeycapBadge(coordinator.config.switchLanguageHotkey.displayString)
             }
@@ -200,45 +187,38 @@ public struct MenuBarPopoverView: View {
                     Button {
                         coordinator.selectPreset(id: preset.id)
                     } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack {
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(spacing: 6) {
                                 Text(preset.shortLabel)
-                                    .font(.system(size: 11, weight: .bold, design: .rounded))
-                                    .foregroundColor(isSelected ? .white : .accentColor)
-                                    .padding(.horizontal, 6)
+                                    .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                                    .foregroundColor(isSelected ? Color(red: 0.04, green: 0.05, blue: 0.07) : VBTheme.accentSoft)
+                                    .padding(.horizontal, 6.5)
                                     .padding(.vertical, 2)
                                     .background(
                                         Capsule()
-                                            .fill(isSelected ? Color.white.opacity(0.22) : Color.accentColor.opacity(0.14))
+                                            .fill(isSelected ? Color.white : VBTheme.accentIce.opacity(0.14))
                                     )
                                 Spacer()
                                 if isSelected {
-                                    Image(systemName: "checkmark.circle.fill")
-                                        .font(.system(size: 12))
-                                        .foregroundColor(.white)
+                                    Image(systemName: "checkmark")
+                                        .font(.system(size: 10.5, weight: .bold))
+                                        .foregroundColor(VBTheme.accentIce)
                                 }
                             }
                             Text(preset.name)
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundColor(isSelected ? .white : .primary)
+                                .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
+                                .foregroundColor(isSelected ? VBTheme.textPrimary : VBTheme.textSecondary)
                                 .lineLimit(1)
                         }
-                        .padding(10)
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 10)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(
                             RoundedRectangle(cornerRadius: 11, style: .continuous)
-                                .fill(
-                                    isSelected
-                                        ? AnyShapeStyle(LinearGradient(
-                                            colors: [Color(red: 0.22, green: 0.30, blue: 0.80), Color(red: 0.44, green: 0.26, blue: 0.82)],
-                                            startPoint: .topLeading,
-                                            endPoint: .bottomTrailing
-                                        ))
-                                        : AnyShapeStyle(Color.primary.opacity(0.05))
-                                )
+                                .fill(isSelected ? VBTheme.surfaceElevated : VBTheme.surface)
                                 .overlay(
                                     RoundedRectangle(cornerRadius: 11, style: .continuous)
-                                        .stroke(isSelected ? Color.white.opacity(0.25) : Color.primary.opacity(0.08), lineWidth: 1)
+                                        .stroke(isSelected ? VBTheme.activeRimGradient : VBTheme.rimGradient, lineWidth: isSelected ? 1.0 : 0.75)
                                 )
                         )
                     }
@@ -256,15 +236,12 @@ public struct MenuBarPopoverView: View {
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "waveform")
-                        .font(.system(size: 12, weight: .semibold))
-                    Text("语音翻译胶囊")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.system(size: 11.5, weight: .semibold))
+                    Text("语音中转胶囊")
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 8)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(Color(red: 0.27, green: 0.35, blue: 0.86))
+            .buttonStyle(VBPrimaryButtonStyle())
 
             Button {
                 onClosePopover()
@@ -272,82 +249,89 @@ public struct MenuBarPopoverView: View {
             } label: {
                 HStack(spacing: 5) {
                     Image(systemName: "doc.on.clipboard")
-                        .font(.system(size: 11.5))
+                        .font(.system(size: 11))
                     Text("译剪贴板")
-                        .font(.system(size: 12, weight: .medium))
                 }
-                .padding(.vertical, 8)
-                .padding(.horizontal, 10)
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(VBSecondaryButtonStyle())
         }
     }
 
     private var recentHistorySection: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 7) {
             HStack {
                 Text("最近翻译")
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundColor(.secondary)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(VBTheme.textTertiary)
                 Spacer()
                 if !coordinator.history.isEmpty {
                     Text("点击复制")
                         .font(.system(size: 10.5))
-                        .foregroundColor(.secondary)
+                        .foregroundColor(VBTheme.textTertiary)
                 }
             }
 
             if coordinator.history.isEmpty {
                 HStack(spacing: 8) {
                     Image(systemName: "sparkles")
-                        .foregroundColor(.secondary)
+                        .font(.system(size: 12))
+                        .foregroundColor(VBTheme.accentIce)
                     Text("按住 \(coordinator.config.voiceTranslateHotkey.displayString) 说中文试试看")
                         .font(.system(size: 11.5))
-                        .foregroundColor(.secondary)
+                        .foregroundColor(VBTheme.textSecondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(10)
-                .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 9))
+                .padding(11)
+                .background(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(VBTheme.surface)
+                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(VBTheme.rimGradient, lineWidth: 0.7))
+                )
             } else {
-                VStack(spacing: 5) {
+                VStack(spacing: 6) {
                     ForEach(coordinator.history.prefix(3)) { entry in
                         Button {
                             coordinator.copyToClipboard(entry.translatedText ?? entry.sourceText)
                         } label: {
-                            VStack(alignment: .leading, spacing: 3) {
+                            VStack(alignment: .leading, spacing: 4) {
                                 HStack(spacing: 6) {
                                     Text(entry.presetShortLabel)
-                                        .font(.system(size: 9.5, weight: .bold))
-                                        .foregroundColor(.accentColor)
-                                        .padding(.horizontal, 5)
-                                        .padding(.vertical, 1)
-                                        .background(Color.accentColor.opacity(0.14), in: Capsule())
+                                        .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                                        .foregroundColor(VBTheme.accentSoft)
+                                        .padding(.horizontal, 5.5)
+                                        .padding(.vertical, 1.5)
+                                        .background(VBTheme.accentIce.opacity(0.14), in: Capsule())
                                     Text(entry.sourceText)
                                         .font(.system(size: 11))
-                                        .foregroundColor(.secondary)
+                                        .foregroundColor(VBTheme.textSecondary)
                                         .lineLimit(1)
                                     Spacer()
                                     if let ms = entry.translationLatencyMs {
                                         Text("\(ms)ms")
                                             .font(.system(size: 9.5, design: .monospaced))
-                                            .foregroundColor(.secondary)
+                                            .foregroundColor(VBTheme.textTertiary)
                                     }
                                 }
                                 if let translated = entry.translatedText {
                                     Text(translated)
                                         .font(.system(size: 12, weight: .medium))
-                                        .foregroundColor(.primary)
+                                        .foregroundColor(VBTheme.textPrimary)
                                         .lineLimit(2)
                                 } else if let err = entry.errorMessage {
                                     Text("⚠ \(err)")
                                         .font(.system(size: 11))
-                                        .foregroundColor(.red)
+                                        .foregroundColor(VBTheme.danger)
                                         .lineLimit(1)
                                 }
                             }
-                            .padding(8)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 8.5)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
+                            .background(
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .fill(VBTheme.surface)
+                                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(VBTheme.rimGradient, lineWidth: 0.7))
+                            )
                         }
                         .buttonStyle(.plain)
                     }
@@ -361,20 +345,20 @@ public struct MenuBarPopoverView: View {
             HStack(spacing: 4) {
                 Text("说话")
                     .font(.system(size: 10.5))
-                    .foregroundColor(.secondary)
+                    .foregroundColor(VBTheme.textTertiary)
                 KeycapBadge(coordinator.config.doubaoNativeHotkey.displayString)
             }
             Spacer()
             HStack(spacing: 4) {
                 Text("救场")
                     .font(.system(size: 10.5))
-                    .foregroundColor(.secondary)
+                    .foregroundColor(VBTheme.textTertiary)
                 KeycapBadge(coordinator.config.rescueTranslateHotkey.displayString)
             }
             HStack(spacing: 4) {
                 Text("划词")
                     .font(.system(size: 10.5))
-                    .foregroundColor(.secondary)
+                    .foregroundColor(VBTheme.textTertiary)
                 KeycapBadge(coordinator.config.selectionTranslateHotkey.displayString)
             }
         }

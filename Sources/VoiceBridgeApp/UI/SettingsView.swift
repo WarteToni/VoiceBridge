@@ -22,61 +22,12 @@ public enum SettingsSection: String, CaseIterable, Identifiable {
 
     public var icon: String {
         switch self {
-        case .overview: return "sparkles.rectangle.stack.fill"
-        case .api: return "cpu.fill"
-        case .presets: return "globe.asia.australia.fill"
-        case .hotkeys: return "keyboard.fill"
+        case .overview: return "sparkles"
+        case .api: return "cpu"
+        case .presets: return "globe"
+        case .hotkeys: return "command"
         case .history: return "clock.arrow.circlepath"
         }
-    }
-
-    public var badgeColor: Color {
-        switch self {
-        case .overview: return Color(red: 0.30, green: 0.42, blue: 0.96)
-        case .api: return Color(red: 0.56, green: 0.32, blue: 0.92)
-        case .presets: return Color(red: 0.10, green: 0.68, blue: 0.78)
-        case .hotkeys: return Color(red: 0.95, green: 0.52, blue: 0.16)
-        case .history: return Color(red: 0.24, green: 0.68, blue: 0.42)
-        }
-    }
-}
-
-public struct SettingsCard<Content: View>: View {
-    let title: String?
-    let subtitle: String?
-    @ViewBuilder let content: Content
-
-    public init(title: String? = nil, subtitle: String? = nil, @ViewBuilder content: () -> Content) {
-        self.title = title
-        self.subtitle = subtitle
-        self.content = content()
-    }
-
-    public var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if let title {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(.system(size: 13.5, weight: .semibold))
-                    if let subtitle {
-                        Text(subtitle)
-                            .font(.system(size: 11.5))
-                            .foregroundColor(.secondary)
-                    }
-                }
-            }
-            content
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(Color(nsColor: .controlBackgroundColor))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .stroke(Color.primary.opacity(0.08), lineWidth: 1)
-                )
-        )
     }
 }
 
@@ -87,9 +38,15 @@ public struct SettingsView: View {
     @State private var draftConfig: AppConfig
     @State private var apiKeyInput: String
     @State private var selectedPresetId: UUID?
+    private let isScreenshotDemo: Bool
 
-    public init(coordinator: VoiceBridgeCoordinator, initialSection: SettingsSection = .overview) {
+    public init(
+        coordinator: VoiceBridgeCoordinator,
+        initialSection: SettingsSection = .overview,
+        isScreenshotDemo: Bool = false
+    ) {
         self.coordinator = coordinator
+        self.isScreenshotDemo = isScreenshotDemo
         _selectedSection = State(initialValue: initialSection)
         _draftConfig = State(initialValue: coordinator.config)
         _apiKeyInput = State(initialValue: coordinator.loadAPIKey(for: coordinator.config))
@@ -99,11 +56,16 @@ public struct SettingsView: View {
     public var body: some View {
         HStack(spacing: 0) {
             sidebar
-            Divider()
+            Rectangle()
+                .fill(Color.white.opacity(0.07))
+                .frame(width: 1)
             detailContent
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(VBTheme.canvas)
         }
-        .frame(width: 790, height: 550)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .frame(width: 810, height: 560)
+        .background(VBTheme.canvas)
+        .preferredColorScheme(.dark)
         .onChange(of: coordinator.config) { latest in
             if draftConfig != latest {
                 draftConfig = latest
@@ -112,20 +74,21 @@ public struct SettingsView: View {
     }
 
     private var sidebar: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 11) {
-                BrandLogoView(size: 38)
-                VStack(alignment: .leading, spacing: 1) {
+                BrandLogoView(size: 36)
+                VStack(alignment: .leading, spacing: 1.5) {
                     Text("VoiceBridge")
-                        .font(.system(size: 15, weight: .bold, design: .rounded))
+                        .font(.system(size: 14.5, weight: .bold, design: .rounded))
+                        .foregroundColor(VBTheme.textPrimary)
                     Text("豆包语音翻译伴侣")
-                        .font(.system(size: 11))
-                        .foregroundColor(.secondary)
+                        .font(.system(size: 10.5))
+                        .foregroundColor(VBTheme.textTertiary)
                 }
             }
             .padding(.horizontal, 12)
             .padding(.top, 28)
-            .padding(.bottom, 14)
+            .padding(.bottom, 18)
 
             ForEach(SettingsSection.allCases) { section in
                 let isSelected = selectedSection == section
@@ -133,33 +96,37 @@ public struct SettingsView: View {
                     selectedSection = section
                 } label: {
                     HStack(spacing: 10) {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                .fill(section.badgeColor)
-                            Image(systemName: section.icon)
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundColor(.white)
-                        }
-                        .frame(width: 24, height: 24)
+                        RoundedRectangle(cornerRadius: 1.5)
+                            .fill(isSelected ? VBTheme.accentIce : Color.clear)
+                            .frame(width: 2.5, height: 14)
+
+                        Image(systemName: section.icon)
+                            .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
+                            .foregroundColor(isSelected ? VBTheme.textPrimary : VBTheme.textTertiary)
+                            .frame(width: 18)
 
                         Text(section.title)
-                            .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
-                            .foregroundColor(isSelected ? .primary : .secondary)
+                            .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
+                            .foregroundColor(isSelected ? VBTheme.textPrimary : VBTheme.textSecondary)
 
                         Spacer()
 
                         if section == .hotkeys && !coordinator.isHotkeyEngineReady {
-                            Circle().fill(.orange).frame(width: 7, height: 7)
+                            Circle().fill(VBTheme.warning).frame(width: 6, height: 6)
                         }
                         if section == .api && apiKeyInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                            Circle().fill(.yellow).frame(width: 7, height: 7)
+                            Circle().fill(VBTheme.warning).frame(width: 6, height: 6)
                         }
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 7)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 8.5)
                     .background(
                         RoundedRectangle(cornerRadius: 9, style: .continuous)
-                            .fill(isSelected ? Color.accentColor.opacity(0.14) : Color.clear)
+                            .fill(isSelected ? VBTheme.surfaceElevated : Color.clear)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                    .stroke(isSelected ? Color.white.opacity(0.09) : Color.clear, lineWidth: 0.7)
+                            )
                     )
                 }
                 .buttonStyle(.plain)
@@ -167,25 +134,27 @@ public struct SettingsView: View {
 
             Spacer()
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 6) {
                     Circle()
-                        .fill(coordinator.isAccessibilityGranted ? Color.green : Color.orange)
-                        .frame(width: 7, height: 7)
-                    Text(coordinator.isAccessibilityGranted ? "监听已就绪" : "等待权限授权")
+                        .fill(coordinator.isHotkeyEngineReady ? VBTheme.success : VBTheme.warning)
+                        .frame(width: 6.5, height: 6.5)
+                        .shadow(color: (coordinator.isHotkeyEngineReady ? VBTheme.success : VBTheme.warning).opacity(0.55), radius: 3)
+                    Text(coordinator.isHotkeyEngineReady ? "监听引擎就绪" : "等待辅助功能授权")
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(.secondary)
+                        .foregroundColor(VBTheme.textSecondary)
                 }
-                Text("v0.4 · 原生 Apple Silicon")
-                    .font(.system(size: 10.5))
-                    .foregroundColor(.secondary.opacity(0.75))
+                Text("v0.5 · Apple Silicon")
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundColor(VBTheme.textTertiary)
+                    .lineLimit(1)
             }
-            .padding(.horizontal, 12)
-            .padding(.bottom, 14)
+            .padding(.horizontal, 14)
+            .padding(.bottom, 16)
         }
         .padding(.horizontal, 10)
         .frame(width: 204)
-        .background(Color(nsColor: .underPageBackgroundColor))
+        .background(VBTheme.sidebar)
     }
 
     @ViewBuilder
@@ -215,6 +184,7 @@ public struct SettingsView: View {
             HotkeysSettingsTab(
                 coordinator: coordinator,
                 draftConfig: $draftConfig,
+                isScreenshotDemo: isScreenshotDemo,
                 onSave: persistConfig
             )
         case .history:

@@ -19,19 +19,21 @@ public struct HotkeyRecorderView: View {
         HStack(alignment: .center, spacing: 12) {
             ZStack {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(iconColor.opacity(0.15))
+                    .fill(iconColor.opacity(0.12))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(iconColor.opacity(0.25), lineWidth: 0.7))
                 Image(systemName: iconName)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: 13.5, weight: .semibold))
                     .foregroundColor(iconColor)
             }
             .frame(width: 32, height: 32)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundColor(VBTheme.textPrimary)
                 Text(subtitle)
                     .font(.system(size: 11))
-                    .foregroundColor(.secondary)
+                    .foregroundColor(VBTheme.textTertiary)
             }
 
             Spacer()
@@ -40,25 +42,25 @@ public struct HotkeyRecorderView: View {
                 HStack(spacing: 5) {
                     if isRecording {
                         Circle()
-                            .fill(Color.orange)
-                            .frame(width: 7, height: 7)
+                            .fill(VBTheme.warning)
+                            .frame(width: 6.5, height: 6.5)
                         Text("按下组合键…")
                             .font(.system(size: 11.5, weight: .medium))
                     } else {
                         Text(combo.displayString)
-                            .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                            .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
                     }
                 }
-                .foregroundColor(isRecording ? .orange : .primary)
+                .foregroundColor(isRecording ? VBTheme.warning : VBTheme.textPrimary)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
-                .frame(minWidth: 128)
+                .frame(minWidth: 124)
                 .background(
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(isRecording ? Color.orange.opacity(0.12) : Color.primary.opacity(0.06))
+                        .fill(isRecording ? VBTheme.warning.opacity(0.12) : VBTheme.inputWell)
                         .overlay(
                             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .stroke(isRecording ? Color.orange : Color.primary.opacity(0.14), lineWidth: 1)
+                                .stroke(isRecording ? VBTheme.warning : Color.white.opacity(0.12), lineWidth: 0.8)
                         )
                 )
             }
@@ -72,10 +74,11 @@ public struct HotkeyRecorderView: View {
                 onChange(defaultCombo)
             } label: {
                 Image(systemName: "arrow.counterclockwise")
-                    .font(.system(size: 11.5))
-                    .foregroundColor(.secondary)
+                    .font(.system(size: 11))
+                    .foregroundColor(VBTheme.textTertiary)
                     .frame(width: 26, height: 26)
-                    .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 6))
+                    .background(VBTheme.inputWell, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).stroke(Color.white.opacity(0.08), lineWidth: 0.7))
             }
             .buttonStyle(.plain)
             .help("恢复默认快捷键")
