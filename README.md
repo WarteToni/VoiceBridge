@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/WarteToni/VoiceBridge/releases/latest">
-    <img src="https://img.shields.io/badge/Release-v0.5.1-0ea5e9?style=flat-square" alt="Release v0.5.1" />
+    <img src="https://img.shields.io/badge/Release-v0.5.2-0ea5e9?style=flat-square" alt="Release v0.5.2" />
   </a>
   <img src="https://img.shields.io/badge/Platform-macOS%2013%2B%20(Apple%20Silicon)-0ea5e9?style=flat-square" alt="macOS 13+" />
   <img src="https://img.shields.io/badge/Swift-Native%20AppKit%20%2B%20SwiftUI-f97316?style=flat-square" alt="Swift" />
@@ -78,7 +78,7 @@
 ### 第 1 步：安装 VoiceBridge
 
 #### 方式 A：直接下载安装包（推荐）
-1. 前往 [Releases 页面](https://github.com/WarteToni/VoiceBridge/releases/latest) 下载 `VoiceBridge-v0.5.1-macos-arm64.zip`。
+1. 前往 [Releases 页面](https://github.com/WarteToni/VoiceBridge/releases/latest) 下载 `VoiceBridge-v0.5.2-macos-arm64.zip`。
 2. 双击解压，将 `VoiceBridge.app` 拖入 **`/Applications`** 文件夹。
 3. 因为开源版未购买 Apple 付费公证签名，首次打开请在终端运行一次：
    ```bash

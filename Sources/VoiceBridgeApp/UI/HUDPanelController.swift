@@ -78,10 +78,8 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
     private var lastErrorSourceText: String?
     private var activePassiveMode: PassiveHUDActionMode = .none
     private var autoHideWorkItem: DispatchWorkItem?
-    private var anchorRecheckItems: [DispatchWorkItem] = []
     private var currentForm: HUDVisualForm = .wavePill
-    private var lastDoubaoBarFrame: NSRect?
-    private var lastDoubaoBarSeenAt: Date?
+    private var lockedSessionScreen: NSScreen?
 
     public var isVisible: Bool {
         panel?.isVisible ?? false
@@ -117,7 +115,8 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
         lastErrorSourceText = nil
 
         applyVisualForm(.expandedCard, targetWidth: Self.expandedCardWidth, animated: false)
-        positionPanelAboveDoubaoOrCenter(panel, form: .expandedCard, preferHighCenter: true)
+        lockedSessionScreen = activeScreenForPointer()
+        positionPanelAtFixedBottomCenter(panel, form: .expandedCard, animated: false)
         update(preset: preset, state: state)
 
         panel.alphaValue = 0
@@ -213,7 +212,11 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
             applyVisualForm(.expandedCard, targetWidth: Self.expandedCardWidth, animated: wasVisible)
         }
 
-        positionPanelAboveDoubaoOrCenter(panel, form: targetForm, preferHighCenter: false)
+        if !wasVisible {
+            // Lock to the active screen once at session start so the pill never jumps mid-session.
+            lockedSessionScreen = activeScreenForPointer()
+        }
+        positionPanelAtFixedBottomCenter(panel, form: targetForm, animated: wasVisible)
 
         if !wasVisible {
             panel.alphaValue = 0
@@ -222,8 +225,6 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
                 ctx.duration = 0.12
                 panel.animator().alphaValue = 1
             }
-            // Doubao's voice bar appears ~100-250ms after hotkey down; smoothly center above it once visible.
-            scheduleDoubaoAnchorRecheck(for: targetForm)
         } else {
             panel.orderFrontRegardless()
         }
@@ -331,6 +332,7 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
     public func hide() {
         cancelPendingTimers()
         activePassiveMode = .none
+        lockedSessionScreen = nil
         wavePillView?.stopAnimations()
         spinner?.stopAnimation(nil)
         waveformView?.setAnimating(false, color: .systemCyan)
@@ -346,122 +348,31 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
         onTextCommittedChange?(tv.string)
     }
 
-    // MARK: - Doubao Voice Bar Top-Center Anchoring
+    // MARK: - Rock-Solid Fixed Bottom-Center Positioning (Directly Above Doubao's Bar)
 
-    private func scheduleDoubaoAnchorRecheck(for form: HUDVisualForm) {
-        for delay in [0.14, 0.32] {
-            let item = DispatchWorkItem { [weak self] in
-                guard let self, let panel = self.panel, panel.isVisible else { return }
-                if let barRect = self.locateDoubaoVoiceBarFrame() {
-                    self.lastDoubaoBarFrame = barRect
-                    self.lastDoubaoBarSeenAt = Date()
-                    self.positionPanel(panel, centeredAbove: barRect, animated: true)
-                }
-            }
-            anchorRecheckItems.append(item)
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
-        }
-    }
-
-    private func locateDoubaoVoiceBarFrame() -> NSRect? {
-        let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
-        guard let rawList = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else {
-            return nil
-        }
-
-        let primaryTop = NSScreen.screens.first?.frame.maxY ?? NSScreen.main?.frame.maxY ?? 900
-        var bestMatch: NSRect?
-
-        for info in rawList {
-            guard let owner = info[kCGWindowOwnerName as String] as? String else { continue }
-            let lowerOwner = owner.lowercased()
-            let isDoubaoIME = lowerOwner.contains("doubaoime")
-                || lowerOwner.contains("豆包输入法")
-                || (lowerOwner == "doubao")
-            guard isDoubaoIME else { continue }
-
-            guard let boundsDict = info[kCGWindowBounds as String] as? NSDictionary,
-                  let cgRect = CGRect(dictionaryRepresentation: boundsDict) else {
-                continue
-            }
-
-            guard cgRect.width >= 36, cgRect.width <= 540,
-                  cgRect.height >= 22, cgRect.height <= 120 else {
-                continue
-            }
-            if cgRect.origin.y < 30 { continue }
-
-            let appKitY = primaryTop - cgRect.origin.y - cgRect.height
-            let appKitRect = NSRect(x: cgRect.origin.x, y: appKitY, width: cgRect.width, height: cgRect.height)
-
-            if let existing = bestMatch {
-                if appKitRect.minY < existing.minY {
-                    bestMatch = appKitRect
-                }
-            } else {
-                bestMatch = appKitRect
-            }
-        }
-        return bestMatch
-    }
-
-    private func positionPanelAboveDoubaoOrCenter(
+    private func positionPanelAtFixedBottomCenter(
         _ panel: NSPanel,
         form: HUDVisualForm,
-        preferHighCenter: Bool
+        animated: Bool
     ) {
-        if !preferHighCenter {
-            if let liveBar = locateDoubaoVoiceBarFrame() {
-                lastDoubaoBarFrame = liveBar
-                lastDoubaoBarSeenAt = Date()
-                positionPanel(panel, centeredAbove: liveBar, animated: false)
-                return
-            }
-            if let cachedBar = lastDoubaoBarFrame,
-               let seenAt = lastDoubaoBarSeenAt,
-               Date().timeIntervalSince(seenAt) < 600 {
-                positionPanel(panel, centeredAbove: cachedBar, animated: false)
-                return
-            }
-        }
-
-        let screen = activeScreenForPointer()
+        let screen = lockedSessionScreen ?? activeScreenForPointer()
         guard let visibleFrame = screen?.visibleFrame else { return }
 
         let size = panel.frame.size
-        // Strictly horizontally centered above Doubao's default bottom-center voice bar
-        let x = visibleFrame.midX - size.width / 2
-        let y: CGFloat = (preferHighCenter || form == .expandedCard)
-            ? visibleFrame.minY + 104
-            : visibleFrame.minY + 84
-        panel.setFrameOrigin(NSPoint(x: x, y: y))
-    }
+        let x = round(visibleFrame.midX - size.width / 2)
+        // Fixed Y directly above Doubao's stationary bottom-center voice bar — never jumps or drifts.
+        let yOffset: CGFloat = (form == .expandedCard) ? 104 : 74
+        let y = round(visibleFrame.minY + yOffset)
+        let targetFrame = NSRect(origin: NSPoint(x: x, y: y), size: size)
 
-    private func positionPanel(
-        _ panel: NSPanel,
-        centeredAbove doubaoBar: NSRect,
-        animated: Bool
-    ) {
-        let size = panel.frame.size
-        let screen = NSScreen.screens.first(where: { $0.frame.intersects(doubaoBar) }) ?? activeScreenForPointer()
-        let visible = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-
-        // Centered cleanly directly above Doubao's voice bar with an 8pt vertical breathing gap
-        let rawX = doubaoBar.midX - size.width / 2
-        let rawY = doubaoBar.maxY + 8
-
-        let clampedX = max(visible.minX + 12, min(visible.maxX - size.width - 12, rawX))
-        let clampedY = max(visible.minY + 12, min(visible.maxY - size.height - 12, rawY))
-        let targetFrame = NSRect(origin: NSPoint(x: clampedX, y: clampedY), size: size)
-
-        if animated {
+        if animated && panel.frame != targetFrame {
             NSAnimationContext.runAnimationGroup { ctx in
-                ctx.duration = 0.14
+                ctx.duration = 0.12
                 ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
                 panel.animator().setFrame(targetFrame, display: true)
             }
         } else {
-            panel.setFrameOrigin(targetFrame.origin)
+            panel.setFrame(targetFrame, display: true)
         }
     }
 
@@ -485,6 +396,7 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
         case .wavePill:
             targetHeight = Self.slimPillHeight
             cornerRadius = Self.slimPillHeight / 2
+            panel.ignoresMouseEvents = true
             wavePillView.isHidden = false
             topRow.isHidden = true
             divider.isHidden = true
@@ -496,6 +408,7 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
         case .alertPill:
             targetHeight = Self.alertPillHeight
             cornerRadius = Self.alertPillHeight / 2
+            panel.ignoresMouseEvents = false
             wavePillView.isHidden = true
             topRow.isHidden = false
             divider.isHidden = true
@@ -509,6 +422,7 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
         case .expandedCard:
             targetHeight = Self.expandedCardHeight
             cornerRadius = 18
+            panel.ignoresMouseEvents = false
             wavePillView.isHidden = true
             topRow.isHidden = false
             divider.isHidden = false
@@ -649,10 +563,6 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
     private func cancelPendingTimers() {
         autoHideWorkItem?.cancel()
         autoHideWorkItem = nil
-        for item in anchorRecheckItems {
-            item.cancel()
-        }
-        anchorRecheckItems.removeAll()
     }
 
     private func ensurePanel() {
@@ -666,11 +576,14 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
             defer: false
         )
         panel.appearance = NSAppearance(named: .darkAqua)
-        panel.level = .statusBar
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        // Always stay on top of every app, fullscreen Space, popup, and IME panel (just like Doubao's bar)
+        panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.screenSaverWindow)))
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = true
+        panel.hidesOnDeactivate = false
+        panel.ignoresMouseEvents = true
 
         visualEffect = NSVisualEffectView(frame: rect)
         visualEffect.autoresizingMask = [.width, .height]

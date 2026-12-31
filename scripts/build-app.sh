@@ -3,8 +3,8 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP_NAME="VoiceBridge"
-APP_VERSION="0.5.1"
-APP_BUILD="8"
+APP_VERSION="0.5.2"
+APP_BUILD="9"
 BUNDLE_ID="com.voicebridge.app"
 DIST_DIR="$ROOT_DIR/dist"
 APP_BUNDLE="$DIST_DIR/$APP_NAME.app"
