@@ -30,6 +30,16 @@ public final class KeychainStore: SecretStore {
         "api-key-\(provider.rawValue)"
     }
 
+    /// Scoped account key per provider + endpoint host so switching between DeepSeek / BigModel / OpenAI
+    /// does not overwrite previously saved keys. Falls back to legacy provider-wide key automatically.
+    public static func accountKey(for provider: APIProviderKind, baseURL: String) -> String {
+        let trimmed = baseURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let host = URL(string: trimmed)?.host?.lowercased(), !host.isEmpty {
+            return "api-key-\(provider.rawValue)-\(host)"
+        }
+        return accountKey(for: provider)
+    }
+
     public func saveSecret(_ secret: String, for account: String) throws {
         let trimmed = secret.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty {

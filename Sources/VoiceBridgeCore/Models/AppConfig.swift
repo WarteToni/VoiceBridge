@@ -21,6 +21,13 @@ public struct ProviderTemplate: Equatable, Identifiable, Sendable {
 
     public static let all: [ProviderTemplate] = [
         ProviderTemplate(
+            id: "zhipu-glm",
+            name: "智谱 GLM（BigModel）",
+            kind: .openAICompatible,
+            baseURL: "https://open.bigmodel.cn/api/paas/v4",
+            defaultModel: "glm-4.5-flash"
+        ),
+        ProviderTemplate(
             id: "deepseek",
             name: "DeepSeek",
             kind: .openAICompatible,
@@ -89,6 +96,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
     public var voiceTranslateHotkey: HotkeyCombo
     public var switchLanguageHotkey: HotkeyCombo
     public var selectionTranslateHotkey: HotkeyCombo
+    public var rescueTranslateHotkey: HotkeyCombo
 
     public var voiceTriggerMode: VoiceTriggerMode
     public var captureDebounceMs: Int
@@ -96,6 +104,13 @@ public struct AppConfig: Codable, Equatable, Sendable {
     public var restoreClipboardAfterPaste: Bool
     public var showToastNotifications: Bool
     public var glossaryTerms: String
+
+    // v0.4 reliability & speed options
+    public var disableModelThinking: Bool
+    public var enableStreamingPreview: Bool
+    public var enableCompatibleAppFallback: Bool
+    public var adaptiveDebounceEnabled: Bool
+    public var enableSoundFeedback: Bool
 
     public init(
         schemaVersion: Int = AppConfig.currentSchemaVersion,
@@ -111,12 +126,18 @@ public struct AppConfig: Codable, Equatable, Sendable {
         voiceTranslateHotkey: HotkeyCombo = .defaultVoiceTranslate,
         switchLanguageHotkey: HotkeyCombo = .defaultSwitchLanguage,
         selectionTranslateHotkey: HotkeyCombo = .defaultSelectionTranslate,
+        rescueTranslateHotkey: HotkeyCombo = .defaultRescueTranslate,
         voiceTriggerMode: VoiceTriggerMode = .interceptDoubaoNative,
         captureDebounceMs: Int = AppConfig.defaultCaptureDebounceMs,
         captureTimeoutSeconds: Double = AppConfig.defaultCaptureTimeoutSeconds,
         restoreClipboardAfterPaste: Bool = true,
         showToastNotifications: Bool = true,
-        glossaryTerms: String = ""
+        glossaryTerms: String = "",
+        disableModelThinking: Bool = true,
+        enableStreamingPreview: Bool = true,
+        enableCompatibleAppFallback: Bool = true,
+        adaptiveDebounceEnabled: Bool = true,
+        enableSoundFeedback: Bool = true
     ) {
         self.schemaVersion = schemaVersion
         self.isAutoTranslateEnabled = isAutoTranslateEnabled
@@ -131,12 +152,18 @@ public struct AppConfig: Codable, Equatable, Sendable {
         self.voiceTranslateHotkey = voiceTranslateHotkey
         self.switchLanguageHotkey = switchLanguageHotkey
         self.selectionTranslateHotkey = selectionTranslateHotkey
+        self.rescueTranslateHotkey = rescueTranslateHotkey
         self.voiceTriggerMode = voiceTriggerMode
         self.captureDebounceMs = captureDebounceMs
         self.captureTimeoutSeconds = captureTimeoutSeconds
         self.restoreClipboardAfterPaste = restoreClipboardAfterPaste
         self.showToastNotifications = showToastNotifications
         self.glossaryTerms = glossaryTerms
+        self.disableModelThinking = disableModelThinking
+        self.enableStreamingPreview = enableStreamingPreview
+        self.enableCompatibleAppFallback = enableCompatibleAppFallback
+        self.adaptiveDebounceEnabled = adaptiveDebounceEnabled
+        self.enableSoundFeedback = enableSoundFeedback
     }
 
     public init(from decoder: Decoder) throws {
@@ -156,6 +183,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
         self.voiceTranslateHotkey = try c.decodeIfPresent(HotkeyCombo.self, forKey: .voiceTranslateHotkey) ?? .defaultVoiceTranslate
         self.switchLanguageHotkey = try c.decodeIfPresent(HotkeyCombo.self, forKey: .switchLanguageHotkey) ?? .defaultSwitchLanguage
         self.selectionTranslateHotkey = try c.decodeIfPresent(HotkeyCombo.self, forKey: .selectionTranslateHotkey) ?? .defaultSelectionTranslate
+        self.rescueTranslateHotkey = try c.decodeIfPresent(HotkeyCombo.self, forKey: .rescueTranslateHotkey) ?? .defaultRescueTranslate
 
         if savedVersion < 2 {
             // Upgrade v1 configs directly to the reliable native-key intercept mode
@@ -171,6 +199,11 @@ public struct AppConfig: Codable, Equatable, Sendable {
         self.restoreClipboardAfterPaste = try c.decodeIfPresent(Bool.self, forKey: .restoreClipboardAfterPaste) ?? true
         self.showToastNotifications = try c.decodeIfPresent(Bool.self, forKey: .showToastNotifications) ?? true
         self.glossaryTerms = try c.decodeIfPresent(String.self, forKey: .glossaryTerms) ?? ""
+        self.disableModelThinking = try c.decodeIfPresent(Bool.self, forKey: .disableModelThinking) ?? true
+        self.enableStreamingPreview = try c.decodeIfPresent(Bool.self, forKey: .enableStreamingPreview) ?? true
+        self.enableCompatibleAppFallback = try c.decodeIfPresent(Bool.self, forKey: .enableCompatibleAppFallback) ?? true
+        self.adaptiveDebounceEnabled = try c.decodeIfPresent(Bool.self, forKey: .adaptiveDebounceEnabled) ?? true
+        self.enableSoundFeedback = try c.decodeIfPresent(Bool.self, forKey: .enableSoundFeedback) ?? true
     }
 
     public var activePreset: TranslationPreset {

@@ -2,6 +2,14 @@ import AppKit
 import QuartzCore
 import VoiceBridgeCore
 
+public enum PassiveHUDActionMode: Equatable {
+    case none
+    case translateNow
+    case retry(sourceText: String)
+    case rescueInput
+    case copyResult(translatedText: String)
+}
+
 private final class CapturePanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
@@ -21,31 +29,57 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
     public var onCancelRequested: (() -> Void)?
     public var onCopySourceRequested: ((String) -> Void)?
     public var onOpenSettingsRequested: (() -> Void)?
+    public var onPrimaryActionRequested: ((PassiveHUDActionMode) -> Void)?
 
     private var panel: CapturePanel?
     private var waveformView: LiveWaveformView!
     private var statusBadgeLabel: NSTextField!
+    private var channelBadgeLabel: NSTextField!
     private var statusMessageLabel: NSTextField!
     private var hintBadge: NSTextField!
     private var spinner: NSProgressIndicator!
     private var textView: CaptureTextView!
     private var placeholderLabel: NSTextField!
+    private var primaryActionButton: NSButton!
     private var copyButton: NSButton!
     private var settingsButton: NSButton!
     private var lastErrorSourceText: String?
+    private var activePassiveMode: PassiveHUDActionMode = .none
+    private var autoHideWorkItem: DispatchWorkItem?
 
     public var isVisible: Bool {
         panel?.isVisible ?? false
     }
 
+    public var currentPassiveActionMode: PassiveHUDActionMode {
+        activePassiveMode
+    }
+
+    public var isActionableForReturn: Bool {
+        guard isVisible else { return false }
+        switch activePassiveMode {
+        case .none: return false
+        case .translateNow, .retry, .rescueInput, .copyResult: return true
+        }
+    }
+
+    public func triggerPrimaryAction() {
+        guard activePassiveMode != .none else { return }
+        onPrimaryActionRequested?(activePassiveMode)
+    }
+
     public func showAndFocus(preset: TranslationPreset, state: BridgeState) {
+        autoHideWorkItem?.cancel()
         ensurePanel()
         guard let panel else { return }
 
+        activePassiveMode = .none
+        channelBadgeLabel.isHidden = true
+        primaryActionButton.isHidden = true
         textView.string = ""
         placeholderLabel.isHidden = false
         lastErrorSourceText = nil
-        positionPanelBottomCenter(panel)
+        positionPanelOnActiveScreen(panel)
         update(preset: preset, state: state)
 
         panel.alphaValue = 0
@@ -66,25 +100,43 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
         preset: TranslationPreset,
         status: String,
         preview: String,
+        placeholder: String = "按住豆包原键说完后，整理好的中文将自动替换为译文…",
+        channelBadge: String? = nil,
+        channelBadgeWarning: Bool = false,
         showWaveform: Bool,
         isSpinning: Bool,
-        isError: Bool
+        isError: Bool,
+        actionMode: PassiveHUDActionMode = .none,
+        autoHideAfterSeconds: Double? = nil
     ) {
+        autoHideWorkItem?.cancel()
         ensurePanel()
         guard let panel else { return }
 
         let wasVisible = panel.isVisible
         if !wasVisible {
-            positionPanelBottomCenter(panel)
+            positionPanelOnActiveScreen(panel)
         }
 
+        activePassiveMode = actionMode
         statusBadgeLabel.stringValue = "  \(preset.shortLabel)  "
         statusMessageLabel.stringValue = status
-        statusMessageLabel.textColor = isError ? .systemRed : (isSpinning ? NSColor(calibratedRed: 0.38, green: 0.52, blue: 1.0, alpha: 1) : .labelColor)
-        hintBadge.stringValue = isError ? " ESC 关闭 " : " ESC 取消 "
-        copyButton.isHidden = !(isError && !preview.isEmpty)
-        settingsButton.isHidden = !isError
-        lastErrorSourceText = isError ? preview : nil
+        statusMessageLabel.textColor = isError
+            ? .systemRed
+            : (isSpinning ? NSColor(calibratedRed: 0.38, green: 0.52, blue: 1.0, alpha: 1) : .labelColor)
+
+        if let channelBadge, !channelBadge.isEmpty {
+            channelBadgeLabel.stringValue = " \(channelBadge) "
+            channelBadgeLabel.backgroundColor = channelBadgeWarning
+                ? NSColor.systemOrange.withAlphaComponent(0.22)
+                : NSColor.systemGreen.withAlphaComponent(0.20)
+            channelBadgeLabel.textColor = channelBadgeWarning ? .systemOrange : .systemGreen
+            channelBadgeLabel.isHidden = false
+        } else {
+            channelBadgeLabel.isHidden = true
+        }
+
+        configureActionButtons(mode: actionMode, preview: preview, isError: isError)
 
         waveformView.isHidden = !showWaveform
         waveformView.setAnimating(showWaveform, color: NSColor(calibratedRed: 0.34, green: 0.85, blue: 1.0, alpha: 1))
@@ -99,7 +151,7 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
 
         textView.isEditable = false
         textView.string = preview
-        placeholderLabel.stringValue = "按住豆包原键说完后，整理好的中文将自动替换为译文…"
+        placeholderLabel.stringValue = placeholder
         placeholderLabel.isHidden = !preview.isEmpty
 
         if !wasVisible {
@@ -110,15 +162,26 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
                 panel.animator().alphaValue = 1
             }
         }
+
+        if let delay = autoHideAfterSeconds {
+            let item = DispatchWorkItem { [weak self] in
+                self?.hide()
+            }
+            autoHideWorkItem = item
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
+        }
     }
 
     public func update(preset: TranslationPreset, state: BridgeState) {
         guard panel != nil else { return }
 
         statusBadgeLabel.stringValue = "  \(preset.shortLabel)  "
+        channelBadgeLabel.isHidden = true
+        primaryActionButton.isHidden = true
         copyButton.isHidden = true
         settingsButton.isHidden = true
         lastErrorSourceText = nil
+        activePassiveMode = .none
 
         switch state {
         case .idle:
@@ -190,11 +253,17 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
                 placeholderLabel.isHidden = true
                 lastErrorSourceText = sourceText
                 copyButton.isHidden = false
+                activePassiveMode = .retry(sourceText: sourceText)
+                primaryActionButton.title = "重试 ↵"
+                primaryActionButton.isHidden = false
             }
         }
     }
 
     public func hide() {
+        autoHideWorkItem?.cancel()
+        autoHideWorkItem = nil
+        activePassiveMode = .none
         spinner?.stopAnimation(nil)
         waveformView?.setAnimating(false, color: .systemCyan)
         panel?.orderOut(nil)
@@ -209,10 +278,56 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
         onTextCommittedChange?(tv.string)
     }
 
+    // MARK: - Private UI Setup
+
+    private func configureActionButtons(mode: PassiveHUDActionMode, preview: String, isError: Bool) {
+        switch mode {
+        case .none:
+            primaryActionButton.isHidden = true
+            copyButton.isHidden = !(isError && !preview.isEmpty)
+            settingsButton.isHidden = !isError
+            lastErrorSourceText = isError ? preview : nil
+            hintBadge.stringValue = isError ? " ESC 关闭 " : " ESC 取消 "
+
+        case .translateNow:
+            primaryActionButton.title = "立即翻译 ↵"
+            primaryActionButton.isHidden = false
+            copyButton.isHidden = true
+            settingsButton.isHidden = true
+            lastErrorSourceText = nil
+            hintBadge.stringValue = " ESC 取消 "
+
+        case .retry(let source):
+            primaryActionButton.title = "重试 ↵"
+            primaryActionButton.isHidden = false
+            copyButton.title = "复制原文"
+            copyButton.isHidden = source.isEmpty
+            settingsButton.isHidden = false
+            lastErrorSourceText = source
+            hintBadge.stringValue = " ESC 关闭 "
+
+        case .rescueInput:
+            primaryActionButton.title = "强抓翻译 ↵"
+            primaryActionButton.isHidden = false
+            copyButton.isHidden = true
+            settingsButton.isHidden = true
+            lastErrorSourceText = nil
+            hintBadge.stringValue = " ESC 关闭 "
+
+        case .copyResult(let translated):
+            primaryActionButton.title = "复制译文 ↵"
+            primaryActionButton.isHidden = false
+            copyButton.isHidden = true
+            settingsButton.isHidden = true
+            lastErrorSourceText = translated
+            hintBadge.stringValue = " ESC 关闭 "
+        }
+    }
+
     private func ensurePanel() {
         if panel != nil { return }
 
-        let rect = NSRect(x: 0, y: 0, width: 510, height: 124)
+        let rect = NSRect(x: 0, y: 0, width: 540, height: 128)
         let panel = CapturePanel(
             contentRect: rect,
             styleMask: [.borderless, .nonactivatingPanel],
@@ -245,7 +360,7 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
         ]
         grad.startPoint = CGPoint(x: 0, y: 0.5)
         grad.endPoint = CGPoint(x: 1, y: 0.5)
-        grad.frame = CGRect(x: 0, y: 0, width: 510, height: 3)
+        grad.frame = CGRect(x: 0, y: 0, width: 540, height: 3)
         accentStrip.layer?.addSublayer(grad)
         accentStrip.translatesAutoresizingMaskIntoConstraints = false
 
@@ -262,6 +377,15 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
         statusBadgeLabel.layer?.masksToBounds = true
         statusBadgeLabel.translatesAutoresizingMaskIntoConstraints = false
 
+        channelBadgeLabel = NSTextField(labelWithString: "")
+        channelBadgeLabel.font = .systemFont(ofSize: 10, weight: .semibold)
+        channelBadgeLabel.drawsBackground = true
+        channelBadgeLabel.wantsLayer = true
+        channelBadgeLabel.layer?.cornerRadius = 5
+        channelBadgeLabel.layer?.masksToBounds = true
+        channelBadgeLabel.isHidden = true
+        channelBadgeLabel.translatesAutoresizingMaskIntoConstraints = false
+
         spinner = NSProgressIndicator()
         spinner.style = .spinning
         spinner.controlSize = .small
@@ -271,6 +395,7 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
         statusMessageLabel = NSTextField(labelWithString: "")
         statusMessageLabel.font = .systemFont(ofSize: 12.5, weight: .medium)
         statusMessageLabel.lineBreakMode = .byTruncatingTail
+        statusMessageLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         statusMessageLabel.translatesAutoresizingMaskIntoConstraints = false
 
         hintBadge = NSTextField(labelWithString: " ESC 取消 ")
@@ -282,6 +407,12 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
         hintBadge.layer?.cornerRadius = 5
         hintBadge.layer?.masksToBounds = true
         hintBadge.translatesAutoresizingMaskIntoConstraints = false
+
+        primaryActionButton = NSButton(title: "重试 ↵", target: self, action: #selector(handlePrimaryAction))
+        primaryActionButton.bezelStyle = .rounded
+        primaryActionButton.controlSize = .small
+        primaryActionButton.isHidden = true
+        primaryActionButton.translatesAutoresizingMaskIntoConstraints = false
 
         copyButton = NSButton(title: "复制原文", target: self, action: #selector(handleCopySource))
         copyButton.bezelStyle = .rounded
@@ -319,10 +450,21 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
         placeholderLabel.textColor = .tertiaryLabelColor
         placeholderLabel.translatesAutoresizingMaskIntoConstraints = false
 
-        let topRow = NSStackView(views: [statusBadgeLabel, waveformView, spinner, statusMessageLabel, NSView(), copyButton, settingsButton, hintBadge])
+        let topRow = NSStackView(views: [
+            statusBadgeLabel,
+            channelBadgeLabel,
+            waveformView,
+            spinner,
+            statusMessageLabel,
+            NSView(),
+            primaryActionButton,
+            copyButton,
+            settingsButton,
+            hintBadge
+        ])
         topRow.orientation = .horizontal
         topRow.alignment = .centerY
-        topRow.spacing = 8
+        topRow.spacing = 7
         topRow.translatesAutoresizingMaskIntoConstraints = false
 
         let divider = NSBox()
@@ -366,12 +508,19 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
         self.panel = panel
     }
 
-    private func positionPanelBottomCenter(_ panel: NSPanel) {
-        let screen = NSScreen.main ?? NSScreen.screens.first
-        guard let visibleFrame = screen?.visibleFrame else { return }
+    private func positionPanelOnActiveScreen(_ panel: NSPanel) {
+        let mouseLocation = NSEvent.mouseLocation
+        let activeScreen = NSScreen.screens.first(where: { NSMouseInRect(mouseLocation, $0.frame, false) })
+            ?? NSScreen.main
+            ?? NSScreen.screens.first
+        guard let visibleFrame = activeScreen?.visibleFrame else { return }
         let x = visibleFrame.midX - panel.frame.width / 2
-        let y = visibleFrame.minY + 96
+        let y = visibleFrame.minY + 104
         panel.setFrameOrigin(NSPoint(x: x, y: y))
+    }
+
+    @objc private func handlePrimaryAction() {
+        triggerPrimaryAction()
     }
 
     @objc private func handleCopySource() {

@@ -125,4 +125,100 @@ final class TranslationClientTests: XCTestCase {
             XCTFail("Unexpected error: \(error)")
         }
     }
+
+    func testZhipuGLMAttachesDisabledThinkingAndFallsBackOnHTTP400() async throws {
+        var capturedBodies: [String] = []
+        let transport = MockTransport { request in
+            let bodyStr = request.httpBody.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+            capturedBodies.append(bodyStr)
+            if capturedBodies.count == 1 {
+                let err = #"{"error":{"message":"Unknown field thinking"}}"#
+                let http = HTTPURLResponse(url: request.url!, statusCode: 400, httpVersion: nil, headerFields: nil)!
+                return (Data(err.utf8), http)
+            }
+            let ok = #"{"choices":[{"message":{"role":"assistant","content":"Fast fallback works!"}}]}"#
+            let http = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            return (Data(ok.utf8), http)
+        }
+
+        let client = TranslationClient(transport: transport)
+        var config = AppConfig()
+        config.providerKind = .openAICompatible
+        config.baseURL = "https://open.bigmodel.cn/api/coding/paas/v4"
+        config.modelName = "glm-5.3-flash"
+        config.disableModelThinking = true
+
+        let output = try await client.translate(
+            text: "测试一下极速回退",
+            preset: TranslationPreset.defaults[0],
+            config: config,
+            apiKey: "sk-zhipu"
+        )
+
+        XCTAssertEqual(output, "Fast fallback works!")
+        XCTAssertEqual(capturedBodies.count, 2)
+        XCTAssertTrue(capturedBodies[0].contains("\"thinking\""))
+        XCTAssertTrue(capturedBodies[0].contains("\"disabled\""))
+        XCTAssertFalse(capturedBodies[1].contains("\"thinking\""))
+    }
+
+    func testGeminiAttachesZeroThinkingBudget() async throws {
+        var bodyStr = ""
+        let transport = MockTransport { request in
+            bodyStr = request.httpBody.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+            let ok = #"{"candidates":[{"content":{"parts":[{"text":"Hello!"}]}}]}"#
+            let http = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            return (Data(ok.utf8), http)
+        }
+
+        let client = TranslationClient(transport: transport)
+        var config = AppConfig()
+        config.providerKind = .geminiNative
+        config.baseURL = "https://generativelanguage.googleapis.com"
+        config.modelName = "gemini-2.5-flash"
+        config.disableModelThinking = true
+
+        let output = try await client.translate(
+            text: "你好",
+            preset: TranslationPreset.defaults[0],
+            config: config,
+            apiKey: "gm-key"
+        )
+
+        XCTAssertEqual(output, "Hello!")
+        XCTAssertTrue(bodyStr.contains("\"thinkingBudget\":0"))
+    }
+
+    func testSSEDeltaParsersExtractChunksCleanly() {
+        let openAILine = #"data: {"choices":[{"delta":{"content":"Hello "}}]}"#
+        XCTAssertEqual(SSEDeltaParser.extractOpenAIDelta(fromLine: openAILine), "Hello ")
+        XCTAssertNil(SSEDeltaParser.extractOpenAIDelta(fromLine: "data: [DONE]"))
+
+        let geminiLine = #"data: {"candidates":[{"content":{"parts":[{"text":"world!"}]}}]}"#
+        XCTAssertEqual(SSEDeltaParser.extractGeminiDelta(fromLine: geminiLine), "world!")
+    }
+
+    func testTransientTimeoutRetriesOnceAndSucceeds() async throws {
+        var attempts = 0
+        let transport = MockTransport { request in
+            attempts += 1
+            if attempts == 1 {
+                throw URLError(.timedOut)
+            }
+            let ok = #"{"choices":[{"message":{"role":"assistant","content":"Recovered!"}}]}"#
+            let http = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            return (Data(ok.utf8), http)
+        }
+
+        let client = TranslationClient(transport: transport)
+        let output = try await client.translate(
+            text: "重连测试",
+            preset: TranslationPreset.defaults[0],
+            config: AppConfig(),
+            apiKey: "sk-test"
+        )
+
+        XCTAssertEqual(output, "Recovered!")
+        XCTAssertEqual(attempts, 2)
+    }
 }

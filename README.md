@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/WarteToni/VoiceBridge/releases/latest">
-    <img src="https://img.shields.io/badge/Release-v0.3.0-4f46e5?style=flat-square" alt="Release v0.3.0" />
+    <img src="https://img.shields.io/badge/Release-v0.4.0-4f46e5?style=flat-square" alt="Release v0.4.0" />
   </a>
   <img src="https://img.shields.io/badge/Platform-macOS%2013%2B%20(Apple%20Silicon)-0ea5e9?style=flat-square" alt="macOS 13+" />
   <img src="https://img.shields.io/badge/Swift-Native%20AppKit%20%2B%20SwiftUI-f97316?style=flat-square" alt="Swift" />
@@ -31,10 +31,11 @@
 | 你想做什么 | 怎么按 | 实际效果 |
 | :--- | :--- | :--- |
 | **只说中文（不翻译）** | 按住 **`右 ⌥ + 右 ⌘`**（豆包原键） | 豆包原样录音整理出中文，VoiceBridge 完全不干预 |
-| **说中文 → 自动变英文 / 德文** | 按住 **`右 ⇧ + 右 ⌘`**（配合 Karabiner）<br/>*或打开菜单栏开关后直接按 `右 ⌥ + 右 ⌘`* | 豆包完成录音和智能整理上屏后，自动把刚输入的那段中文**原地替换**为译文（不删前面打好的字，剪贴板自动还原） |
-| **把已打好的字 / 选中的外语翻译** | 任意软件选中文字后按 **`⌥ + T`** | 直接原地替换为译文（支持双向互译：选中文变英文，选英文/德文变中文） |
+| **说中文 → 自动变英文 / 德文** | 按住 **`右 ⇧ + 右 ⌘`**（配合 Karabiner）<br/>*或打开菜单栏开关后直接按 `右 ⌥ + 右 ⌘`* | 豆包完成录音和智能整理上屏后，自动把刚输入的那段中文**原地替换**为译文（支持微信 4.x 兼容捕获、流式实时预览与自动关闭模型思考链提速） |
+| **未自动触发 / 忘切开关一键救场** | 按 **`⌥ + R`**（或 HUD 上按 **`↵`**） | 自动抓取当前输入框文本（或选中内容）立即翻译并原地替换，绝不白说一句话 |
+| **把已打好的字 / 选中的外语翻译** | 任意软件选中文字后按 **`⌥ + T`** | 可编辑框直接原地替换为译文；网页 / PDF / 聊天记录等只读区自动弹出译文卡片一键复制 |
 | **切换目标语言与风格** | 按 **`⌃ + ⌥ + L`**（或点菜单栏卡片） | 在 `中↔英` / `中↔英·商务邮件` / `中↔德 (du)` / `中↔德 (正式 Sie)` 之间循环切换 |
-| **中途反悔不想翻了** | 翻译等待时按 **`Esc`** | 立刻取消翻译，保留豆包刚刚整理好的中文原文 |
+| **中途反悔 / 报错重试** | 翻译时按 **`Esc`** 取消 · 报错/补救时按 **`↵`** 立刻重试 | 取消保留原中文；网络抖动按回车秒重翻，无需重说 |
 
 ---
 
@@ -72,7 +73,7 @@
 ### 第 1 步：安装 VoiceBridge
 
 #### 方式 A：直接下载安装包（推荐）
-1. 前往 [Releases 页面](https://github.com/WarteToni/VoiceBridge/releases/latest) 下载 `VoiceBridge-v0.3.0-macos-arm64.zip`。
+1. 前往 [Releases 页面](https://github.com/WarteToni/VoiceBridge/releases/latest) 下载 `VoiceBridge-v0.4.0-macos-arm64.zip`。
 2. 双击解压，将 `VoiceBridge.app` 拖入 **`/Applications`** 文件夹。
 3. 因为开源版未购买 Apple 付费公证签名，首次打开请在终端运行一次：
    ```bash
@@ -128,12 +129,13 @@ python3 scripts/install-karabiner-rule.py
 
 ```mermaid
 flowchart LR
-    A["按住语音键说话<br/>(豆包录音 + 智能整理)"] --> B["豆包提交整理后的中文"]
-    B --> C{"双通道捕获增量"}
-    C -->|"AXUIElement UTF-16 Diff"| D["精准定位刚输入区间<br/>(自动为 Chrome/Electron 开启 AX)"]
-    C -->|"Pasteboard 变更监听"| D
-    D --> E["防抖稳定后调用 LLM API<br/>(当前预设 + 术语词表)"]
-    E --> F["原地选中替换译文<br/>自动还原原剪贴板"]
+    A["按住语音键说话<br/>(预热连接 + 切窗预热 AX)"] --> B["豆包提交整理后的中文"]
+    B --> C{"三通道可靠捕获"}
+    C -->|"AX UTF-16 Diff"| D["自适应防抖 (240ms–680ms)<br/>+ 实时状态徽章"]
+    C -->|"Pasteboard 监听"| D
+    C -->|"微信 4.x 兼容自动探测"| D
+    D --> E["SSE 流式翻译<br/>(默认关闭思考链提速)"]
+    E --> F["优先 AX 直写 / ⌘V 无污染回填<br/>未捕获可按 ↵ 或 ⌥R 一键救场"]
 ```
 
 ---
@@ -141,15 +143,15 @@ flowchart LR
 ## 常见问题排查
 
 - **升级重编译后快捷键没反应？**  
-  本地打包使用 Ad-hoc 签名，重装新版后二进制指纹会变更。请在系统设置「辅助功能」里选中 `VoiceBridge` 点 `-` 删除再重新添加，或在终端执行：
+  `./scripts/build-app.sh` 会优先使用本机已有的 `Developer ID` / `Apple Development` 证书签名以保持权限持久；如使用 Ad-hoc 签名重装后失效，直接在设置页点击 **「重置旧权限」**，或在终端执行：
   ```bash
   tccutil reset Accessibility com.voicebridge.app
   open /Applications/VoiceBridge.app
   ```
-- **长段落还没等豆包「智能整理」完就触发翻译了？**  
-  在「快捷键与豆包」把「等待豆包智能整理完成防抖」滑块调大至 `850 ms – 1200 ms`。
-- **某款极特殊软件（如部分自定义终端）无法自动原地替换？**  
-  VoiceBridge 会自动将译文写入剪贴板并弹出轻提示，直接按 `⌘ + V` 即可粘贴，不会丢失任何内容；也可以点菜单栏里的「语音翻译胶囊」进行中转。
+- **在微信 4.x 等自绘输入框里没触发怎么办？**  
+  v0.4.0 已内置 **微信 4.x / 非 AX 软件自动兼容捕获**（HUD 会显示「兼容模式 · 微信」）；如果个别时候因豆包整理较慢未自动抓到，直接按 **`↵`（或全局快捷键 `⌥ + R`）** 即可 1 秒强抓当前输入框完成翻译替换。
+- **翻译速度偏慢怎么办？**  
+  在「模型与 API」中保持 **「极速翻译模式（自动关闭深度思考链）」** 与 **「HUD 实时流式预览」** 开启（默认开启），并可在「翻译历史」里直接查看每次捕获与翻译的分阶段毫秒耗时。
 - **如何重新生成本仓库的演示截图？**
   ```bash
   swift build

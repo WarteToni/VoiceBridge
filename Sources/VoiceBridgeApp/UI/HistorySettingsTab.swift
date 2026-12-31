@@ -82,7 +82,23 @@ public struct HistorySettingsTab: View {
                         .font(.system(size: 11.5, weight: .medium))
                         .foregroundColor(.secondary)
 
+                    if let channel = item.captureChannelLabel {
+                        Text(channel)
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundColor(.secondary)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 1.5)
+                            .background(Color.primary.opacity(0.06), in: Capsule())
+                    }
+
                     Spacer()
+
+                    if let tMs = item.translationLatencyMs {
+                        let cPrefix = item.captureLatencyMs.map { "捕 \($0)ms · " } ?? ""
+                        Text("\(cPrefix)译 \(tMs)ms")
+                            .font(.system(size: 10.5, design: .monospaced))
+                            .foregroundColor(.green)
+                    }
 
                     Text(Self.timeFormatter.string(from: item.timestamp))
                         .font(.system(size: 11, design: .monospaced))

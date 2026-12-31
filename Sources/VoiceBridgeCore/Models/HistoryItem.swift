@@ -8,6 +8,9 @@ public struct HistoryItem: Equatable, Identifiable, Sendable {
     public let sourceText: String
     public let translatedText: String?
     public let errorMessage: String?
+    public let captureLatencyMs: Int?
+    public let translationLatencyMs: Int?
+    public let captureChannelLabel: String?
 
     public init(
         id: UUID = UUID(),
@@ -16,7 +19,10 @@ public struct HistoryItem: Equatable, Identifiable, Sendable {
         presetShortLabel: String,
         sourceText: String,
         translatedText: String? = nil,
-        errorMessage: String? = nil
+        errorMessage: String? = nil,
+        captureLatencyMs: Int? = nil,
+        translationLatencyMs: Int? = nil,
+        captureChannelLabel: String? = nil
     ) {
         self.id = id
         self.timestamp = timestamp
@@ -25,6 +31,9 @@ public struct HistoryItem: Equatable, Identifiable, Sendable {
         self.sourceText = sourceText
         self.translatedText = translatedText
         self.errorMessage = errorMessage
+        self.captureLatencyMs = captureLatencyMs
+        self.translationLatencyMs = translationLatencyMs
+        self.captureChannelLabel = captureChannelLabel
     }
 }
 

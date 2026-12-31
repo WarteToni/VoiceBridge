@@ -9,7 +9,7 @@
 - Language & Framework: Swift 5.10+ (SwiftPM), AppKit, SwiftUI, CoreGraphics (`CGEventTap`), ApplicationServices (`AXUIElement`), Security (`Keychain`).
 - Bundle ID: `com.voicebridge.app`
 - Zero third-party Swift dependencies.
-- Secrets storage: macOS Keychain (`service: com.voicebridge.app`, `account: api-key-<providerKind>`). Never stored in `UserDefaults` or repo files.
+- Secrets storage: macOS Keychain (`service: com.voicebridge.app`, host-scoped `api-key-<providerKind>-<host>` with legacy `api-key-<providerKind>` fallback). Never stored in `UserDefaults` or repo files.
 - Non-sensitive settings storage: `UserDefaults` key `com.voicebridge.app.config.v1` (JSON-encoded `AppConfig`).
 
 ## User-Facing Modes & Default Hotkeys
@@ -17,8 +17,9 @@
 2. One-shot voice-to-translation (recommended with Karabiner-Elements): `Right Shift + Right Command` -> Karabiner sends `F19` (keyCode 80, swallowed by VoiceBridge to arm 2s one-shot translation) + hardware `Right Option + Right Command` (for Doubao) -> Doubao records & organizes Chinese -> VoiceBridge captures delta and replaces it in-place with translated text.
 3. Zero-dependency mode: Toggle "Auto-Translate" ON in menu bar (or tap `Right Shift + Right Command`), then hold Doubao's native `Right Option + Right Command`.
 4. Cycle language preset: `Control + Option + L` (`EN`, `EN·Mail`, `DE`, `DE·Sie`, plus user-added presets).
-5. In-place selection translate (Scheme A): `Option + T` (copies selection via `Cmd+C`, translates, pastes back via `Cmd+V`, restores original clipboard).
-6. Cancel active translation: `Esc` (keeps Doubao's original Chinese text).
+5. In-place selection translate (Scheme A): `Option + T` (editable inputs replace in-place; read-only web/PDF/chat views open a floating copyable translation card).
+6. One-key rescue translate: `Option + R` (or press `Return` on rescue/error HUD) — probes the focused input field in WeChat 4.x / non-AX apps or retries a failed translation.
+7. Cancel active translation: `Esc` (keeps Doubao's original Chinese text).
 
 ## Key Files Map
 - `Package.swift`: SwiftPM manifest (`VoiceBridgeCore` library, `VoiceBridgeApp` executable, `VoiceBridgeCoreTests` XCTest suite).
@@ -32,11 +33,11 @@
 - `Sources/VoiceBridgeApp/System/HotkeyMonitor.swift`: `CGEventTap` decoding exact macOS `IOLLEvent.h` left/right hardware modifier bitmasks (`0x01..0x40, 0x2000`) + `F19` (keyCode 80) listener.
 - `Sources/VoiceBridgeApp/System/AccessibilityTextBridge.swift`: Reads focused `AXUIElement` text/selection, sets `AXManualAccessibility = true` for Chromium/Electron apps, verifies UTF-16 range selection.
 - `Sources/VoiceBridgeApp/System/PasteboardService.swift`: Full multi-type `NSPasteboardItem` snapshot & delayed restore around synthetic `Cmd+C` / `Cmd+V` / `Cmd+Z`.
-- `Sources/VoiceBridgeApp/Coordinator/VoiceBridgeCoordinator+NativeIntercept.swift`: Dual-channel capture (AX diff + Pasteboard polling) with stability debounce and 3-tier replacement (AX range -> `Cmd+Z` + `Cmd+V` -> clipboard fallback).
+- `Sources/VoiceBridgeApp/Coordinator/VoiceBridgeCoordinator+NativeIntercept.swift`: 3-channel capture (prewarmed AX diff + Pasteboard polling + WeChat 4.x compatible probe) with adaptive debounce, SSE streaming HUD, focus-PID guard, and non-silent rescue banner.
 - `Sources/VoiceBridgeApp/UI/ScreenshotRenderer.swift`: Deterministic 2x Retina SwiftUI documentation screenshot generator (`--render-screenshots <dir>`).
 - `docs/karabiner-voicebridge.json`: Karabiner-Elements complex modification rule for `Right Cmd + Right Shift -> F19 + Right Cmd + Right Opt`.
 - `scripts/install-karabiner-rule.py`: Idempotently backs up `~/.config/karabiner/karabiner.json` and enables the VoiceBridge rule in the active profile.
-- `scripts/build-app.sh`: Builds release binary, generates 1024px `AppIcon.icns`, bundles `dist/VoiceBridge.app`, ad-hoc signs, supports `--install` and `--zip`.
+- `scripts/build-app.sh`: Builds release binary (`v0.4.0`), generates 1024px `AppIcon.icns`, bundles `dist/VoiceBridge.app`, auto-signs with local `Developer ID` / `Apple Development` cert (or ad-hoc fallback), kills duplicate running copies on `--install`, and supports `--zip`.
 
 ## Standard Commands for AI Agents
 - Run all unit tests: `swift test`

@@ -10,6 +10,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     private var settingsWindow: NSWindow?
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
+        if terminateIfDuplicateInstanceRunning() {
+            return
+        }
+
         NSApp.setActivationPolicy(.accessory)
 
         coordinator = VoiceBridgeCoordinator()
@@ -24,10 +28,40 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         setupPopover()
         coordinator.start()
 
-        let missingKey = coordinator.loadAPIKey(for: coordinator.config.providerKind).isEmpty
+        let missingKey = coordinator.loadAPIKey(for: coordinator.config).isEmpty
         if !coordinator.isHotkeyEngineReady || missingKey {
             openSettingsWindow()
         }
+    }
+
+    /// Prevents multiple copies (e.g. /Applications/VoiceBridge.app + dist/VoiceBridge.app)
+    /// from fighting over global CGEventTap hooks and TCC Accessibility state.
+    private func terminateIfDuplicateInstanceRunning() -> Bool {
+        guard let bundleID = Bundle.main.bundleIdentifier else { return false }
+        let currentPID = ProcessInfo.processInfo.processIdentifier
+        let others = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
+            .filter { $0.processIdentifier != currentPID }
+        guard !others.isEmpty else { return false }
+
+        // Prefer keeping the /Applications copy if this launch is from another path; otherwise activate existing.
+        if !PermissionManager.isRunningFromApplications,
+           let installed = others.first(where: { $0.bundleURL?.path.hasPrefix("/Applications/") == true }) {
+            installed.activate(options: [])
+            NSApp.terminate(nil)
+            return true
+        }
+
+        // If this instance IS in /Applications, terminate older stray copies (like dist/VoiceBridge.app)
+        if PermissionManager.isRunningFromApplications {
+            for stray in others {
+                stray.terminate()
+            }
+            return false
+        }
+
+        others.first?.activate(options: [])
+        NSApp.terminate(nil)
+        return true
     }
 
     public func applicationWillTerminate(_ notification: Notification) {

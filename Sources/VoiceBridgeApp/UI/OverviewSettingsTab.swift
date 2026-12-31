@@ -51,7 +51,7 @@ public struct OverviewSettingsTab: View {
                 action: { onJumpToSection(.hotkeys) }
             )
 
-            let hasKey = !coordinator.loadAPIKey(for: draftConfig.providerKind).isEmpty
+            let hasKey = !coordinator.loadAPIKey(for: draftConfig).isEmpty
             statusTile(
                 icon: "cpu.fill",
                 color: hasKey ? .indigo : .orange,
@@ -195,6 +195,11 @@ public struct OverviewSettingsTab: View {
                 Toggle("切换语言与划词翻译时显示顶部轻提示", isOn: Binding(
                     get: { draftConfig.showToastNotifications },
                     set: { draftConfig.showToastNotifications = $0; onSave() }
+                ))
+
+                Toggle("极轻原生提示音（开始聆听 / 翻译完成 / 需补救时提醒）", isOn: Binding(
+                    get: { draftConfig.enableSoundFeedback },
+                    set: { draftConfig.enableSoundFeedback = $0; onSave() }
                 ))
             }
             .font(.system(size: 12.5))

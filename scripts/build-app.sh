@@ -3,6 +3,8 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP_NAME="VoiceBridge"
+APP_VERSION="0.4.0"
+APP_BUILD="4"
 BUNDLE_ID="com.voicebridge.app"
 DIST_DIR="$ROOT_DIR/dist"
 APP_BUNDLE="$DIST_DIR/$APP_NAME.app"
@@ -10,7 +12,7 @@ CONTENTS_DIR="$APP_BUNDLE/Contents"
 MACOS_DIR="$CONTENTS_DIR/MacOS"
 RESOURCES_DIR="$CONTENTS_DIR/Resources"
 
-echo "Building $APP_NAME (release)..."
+echo "Building $APP_NAME v$APP_VERSION (release)..."
 cd "$ROOT_DIR"
 
 SWIFT_BUILD_ARGS=(build -c release --product VoiceBridgeApp)
@@ -65,9 +67,9 @@ cat > "$CONTENTS_DIR/Info.plist" <<PLIST
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>0.3.0</string>
+    <string>$APP_VERSION</string>
     <key>CFBundleVersion</key>
-    <string>3</string>
+    <string>$APP_BUILD</string>
     <key>LSMinimumSystemVersion</key>
     <string>13.0</string>
     <key>LSUIElement</key>
@@ -80,21 +82,42 @@ cat > "$CONTENTS_DIR/Info.plist" <<PLIST
 </plist>
 PLIST
 
-echo "Signing $APP_BUNDLE (ad-hoc)..."
-codesign --force --deep --sign - "$APP_BUNDLE"
+# Prefer a stable local signing identity (Developer ID / Apple Development) so macOS TCC
+# Accessibility and Keychain permissions survive rebuilds. Pass CODESIGN_IDENTITY="-" to force ad-hoc.
+SIGN_IDENTITY="${CODESIGN_IDENTITY:-}"
+if [[ -z "$SIGN_IDENTITY" ]]; then
+    AUTO_HASH="$(security find-identity -v -p codesigning 2>/dev/null \
+        | awk '/Developer ID Application:|Apple Development:/ {print $2; exit}')"
+    if [[ -n "$AUTO_HASH" ]]; then
+        SIGN_IDENTITY="$AUTO_HASH"
+    else
+        SIGN_IDENTITY="-"
+    fi
+fi
+
+if [[ "$SIGN_IDENTITY" == "-" ]]; then
+    echo "Signing $APP_BUNDLE (ad-hoc)..."
+    codesign --force --deep --sign - "$APP_BUNDLE"
+else
+    echo "Signing $APP_BUNDLE with stable local certificate ($SIGN_IDENTITY)..."
+    codesign --force --deep --options runtime --sign "$SIGN_IDENTITY" "$APP_BUNDLE"
+fi
 
 echo "Built successfully: $APP_BUNDLE"
 
 for arg in "$@"; do
     case "$arg" in
         --install)
+            echo "Stopping running $APP_NAME instances before install..."
+            pkill -x "$APP_NAME" 2>/dev/null || true
+            sleep 0.4
             echo "Installing to /Applications/$APP_NAME.app..."
             rm -rf "/Applications/$APP_NAME.app"
             cp -R "$APP_BUNDLE" "/Applications/$APP_NAME.app"
             echo "Installed: /Applications/$APP_NAME.app"
             ;;
         --zip)
-            ZIP_PATH="$DIST_DIR/$APP_NAME-v0.3.0-macos-arm64.zip"
+            ZIP_PATH="$DIST_DIR/$APP_NAME-v$APP_VERSION-macos-arm64.zip"
             rm -f "$ZIP_PATH"
             ditto -c -k --sequesterRsrc --keepParent "$APP_BUNDLE" "$ZIP_PATH"
             echo "Packaged archive: $ZIP_PATH"

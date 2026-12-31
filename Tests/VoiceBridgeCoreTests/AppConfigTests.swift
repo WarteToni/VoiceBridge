@@ -44,4 +44,33 @@ final class AppConfigTests: XCTestCase {
         XCTAssertEqual(store.items[0].sourceText, "3")
         XCTAssertEqual(store.items[1].sourceText, "2")
     }
+
+    func testLegacyV03ConfigUpgradesCleanlyWithV04Defaults() throws {
+        let legacyJSON = """
+        {
+          "schemaVersion": 2,
+          "isAutoTranslateEnabled": true,
+          "providerKind": "openAICompatible",
+          "baseURL": "https://open.bigmodel.cn/api/coding/paas/v4",
+          "modelName": "glm-5.3-flash",
+          "voiceTriggerMode": "interceptDoubaoNative",
+          "captureDebounceMs": 680
+        }
+        """
+        let decoded = try JSONDecoder().decode(AppConfig.self, from: Data(legacyJSON.utf8))
+        XCTAssertEqual(decoded.modelName, "glm-5.3-flash")
+        XCTAssertTrue(decoded.disableModelThinking)
+        XCTAssertTrue(decoded.enableStreamingPreview)
+        XCTAssertTrue(decoded.enableCompatibleAppFallback)
+        XCTAssertTrue(decoded.adaptiveDebounceEnabled)
+        XCTAssertEqual(decoded.rescueTranslateHotkey, .defaultRescueTranslate)
+    }
+
+    func testKeychainAccountKeySeparatesProvidersByHost() {
+        let bigModel = KeychainStore.accountKey(for: .openAICompatible, baseURL: "https://open.bigmodel.cn/api/paas/v4")
+        let deepSeek = KeychainStore.accountKey(for: .openAICompatible, baseURL: "https://api.deepseek.com/v1")
+        XCTAssertNotEqual(bigModel, deepSeek)
+        XCTAssertEqual(bigModel, "api-key-openAICompatible-open.bigmodel.cn")
+        XCTAssertEqual(deepSeek, "api-key-openAICompatible-api.deepseek.com")
+    }
 }

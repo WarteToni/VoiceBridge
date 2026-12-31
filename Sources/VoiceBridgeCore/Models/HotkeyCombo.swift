@@ -163,6 +163,12 @@ public struct HotkeyCombo: Codable, Equatable, Hashable, Sendable {
         sideSpecificModifiers: false
     )
 
+    public static let defaultRescueTranslate = HotkeyCombo(
+        modifierKeys: [.leftOption],
+        keyCode: 15, // R
+        sideSpecificModifiers: false
+    )
+
     public static func keyName(for keyCode: UInt16) -> String {
         let table: [UInt16: String] = [
             0: "A", 1: "S", 2: "D", 3: "F", 4: "H", 5: "G", 6: "Z", 7: "X",

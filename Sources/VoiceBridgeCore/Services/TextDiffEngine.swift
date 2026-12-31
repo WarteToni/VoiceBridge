@@ -1,5 +1,11 @@
 import Foundation
 
+public enum CaptureChannelKind: String, Sendable {
+    case accessibilityDiff = "AX 精准"
+    case pasteboardCommit = "剪贴板"
+    case compatibleFallback = "兼容捕获"
+}
+
 public struct TextInsertionDelta: Equatable, Sendable {
     /// UTF-16 offset where the newly inserted text starts (matches macOS AXSelectedTextRange).
     public let utf16Location: Int
@@ -16,19 +22,38 @@ public struct TextInsertionDelta: Equatable, Sendable {
 }
 
 public enum TextDiffEngine {
-    /// Computes the exact newly inserted UTF-16 range and substring when `after` grew from `before`.
-    /// Works reliably for appending at the end, inserting in the middle of an email, or when Doubao
-    /// replaces an earlier rough ASR draft with a newly organized Chinese document (always diffed
-    /// against the pre-recording `before` snapshot).
+    /// Computes the exact newly inserted UTF-16 range and substring when `after` changed from `before`.
+    /// Supports:
+    /// 1. Appending at the end or inserting in the middle of an existing document.
+    /// 2. Replacing a previously selected range (`selectedUTF16Length > 0`), even when the new speech
+    ///    text is shorter than the replaced selection.
+    /// 3. Doubao replacing an earlier rough ASR draft with an organized Chinese version (always diffed
+    ///    against the pre-recording `before` snapshot).
     public static func computeInsertion(
         before: String,
         after: String,
-        preferredInsertionUTF16Offset: Int? = nil
+        preferredInsertionUTF16Offset: Int? = nil,
+        selectedUTF16Length: Int = 0
     ) -> TextInsertionDelta? {
         guard before != after else { return nil }
 
-        let oldUnits = Array(before.utf16)
+        let rawOldUnits = Array(before.utf16)
         let newUnits = Array(after.utf16)
+
+        // If user had an active selection before speaking, strip that selected range from `before`
+        // so replacing a long selection with a shorter dictated phrase is treated as a clean insertion.
+        let oldUnits: [UInt16]
+        if selectedUTF16Length > 0,
+           let offset = preferredInsertionUTF16Offset,
+           offset >= 0,
+           offset + selectedUTF16Length <= rawOldUnits.count {
+            var stripped = rawOldUnits
+            stripped.removeSubrange(offset..<(offset + selectedUTF16Length))
+            oldUnits = stripped
+        } else {
+            oldUnits = rawOldUnits
+        }
+
         guard newUnits.count > oldUnits.count else { return nil }
 
         // Common prefix length
@@ -67,5 +92,33 @@ public enum TextDiffEngine {
             utf16Length: end - start,
             insertedText: inserted
         )
+    }
+
+    /// Computes an adaptive stabilization debounce so short phrases & whole-block paste commits
+    /// trigger noticeably faster while long streaming ASR drafts still wait for Doubao to finish polishing.
+    public static func computeAdaptiveDebounceSeconds(
+        channel: CaptureChannelKind,
+        textLength: Int,
+        baseDebounceMs: Int,
+        adaptiveEnabled: Bool
+    ) -> Double {
+        let clampedBase = Double(max(250, baseDebounceMs)) / 1000.0
+        guard adaptiveEnabled else { return clampedBase }
+
+        switch channel {
+        case .pasteboardCommit:
+            // Doubao's Cmd+V commit arrives as an already-polished block -> trigger almost immediately.
+            return min(clampedBase, 0.16)
+        case .compatibleFallback:
+            return 0.10
+        case .accessibilityDiff:
+            if textLength <= 14 {
+                return min(clampedBase, 0.28)
+            } else if textLength <= 45 {
+                return min(clampedBase, 0.42)
+            } else {
+                return clampedBase
+            }
+        }
     }
 }

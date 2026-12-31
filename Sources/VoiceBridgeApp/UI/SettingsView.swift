@@ -92,7 +92,7 @@ public struct SettingsView: View {
         self.coordinator = coordinator
         _selectedSection = State(initialValue: initialSection)
         _draftConfig = State(initialValue: coordinator.config)
-        _apiKeyInput = State(initialValue: coordinator.loadAPIKey(for: coordinator.config.providerKind))
+        _apiKeyInput = State(initialValue: coordinator.loadAPIKey(for: coordinator.config))
         _selectedPresetId = State(initialValue: coordinator.config.activePresetId)
     }
 
@@ -104,6 +104,11 @@ public struct SettingsView: View {
         }
         .frame(width: 790, height: 550)
         .background(Color(nsColor: .windowBackgroundColor))
+        .onChange(of: coordinator.config) { latest in
+            if draftConfig != latest {
+                draftConfig = latest
+            }
+        }
     }
 
     private var sidebar: some View {
@@ -171,7 +176,7 @@ public struct SettingsView: View {
                         .font(.system(size: 11, weight: .medium))
                         .foregroundColor(.secondary)
                 }
-                Text("v0.3 · 原生 Apple Silicon")
+                Text("v0.4 · 原生 Apple Silicon")
                     .font(.system(size: 10.5))
                     .foregroundColor(.secondary.opacity(0.75))
             }

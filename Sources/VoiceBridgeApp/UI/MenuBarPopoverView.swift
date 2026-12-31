@@ -100,7 +100,7 @@ public struct MenuBarPopoverView: View {
         if !coordinator.isHotkeyEngineReady {
             return .orange
         }
-        if coordinator.loadAPIKey(for: coordinator.config.providerKind).isEmpty {
+        if coordinator.loadAPIKey(for: coordinator.config).isEmpty {
             return .yellow
         }
         return .green
@@ -110,7 +110,7 @@ public struct MenuBarPopoverView: View {
         if !coordinator.isHotkeyEngineReady {
             return "需要辅助功能权限"
         }
-        if coordinator.loadAPIKey(for: coordinator.config.providerKind).isEmpty {
+        if coordinator.loadAPIKey(for: coordinator.config).isEmpty {
             return "尚未配置 API Key"
         }
         return "\(coordinator.config.modelName) · 监听中"
@@ -327,6 +327,11 @@ public struct MenuBarPopoverView: View {
                                         .foregroundColor(.secondary)
                                         .lineLimit(1)
                                     Spacer()
+                                    if let ms = entry.translationLatencyMs {
+                                        Text("\(ms)ms")
+                                            .font(.system(size: 9.5, design: .monospaced))
+                                            .foregroundColor(.secondary)
+                                    }
                                 }
                                 if let translated = entry.translatedText {
                                     Text(translated)
@@ -352,20 +357,20 @@ public struct MenuBarPopoverView: View {
     }
 
     private var footerShortcutsBar: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             HStack(spacing: 4) {
                 Text("说话")
                     .font(.system(size: 10.5))
                     .foregroundColor(.secondary)
                 KeycapBadge(coordinator.config.doubaoNativeHotkey.displayString)
             }
+            Spacer()
             HStack(spacing: 4) {
-                Text("开/关")
+                Text("救场")
                     .font(.system(size: 10.5))
                     .foregroundColor(.secondary)
-                KeycapBadge(coordinator.config.voiceTranslateHotkey.displayString)
+                KeycapBadge(coordinator.config.rescueTranslateHotkey.displayString)
             }
-            Spacer()
             HStack(spacing: 4) {
                 Text("划词")
                     .font(.system(size: 10.5))

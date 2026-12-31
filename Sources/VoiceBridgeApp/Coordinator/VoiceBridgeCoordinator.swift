@@ -44,10 +44,21 @@ public final class VoiceBridgeCoordinator: ObservableObject {
     // Native Doubao key intercept session state
     var nativeInterceptSessionId: UUID?
     var nativeBeforeSnapshot: FocusedTextSnapshot?
+    var nativeTargetAppPID: pid_t?
+    var nativeTargetAppName: String = "当前应用"
+    var nativeTargetBundleID: String?
+    var nativePressStartedAt: Date?
     var nativeInitialPasteCount: Int = 0
     var nativeInitialPasteText: String?
     var nativeInterceptTask: Task<Void, Never>?
     var oneShotArmedUntil: Date?
+    var forceTranslateNowRequested = false
+    var lastDeliveredTranslation: String?
+    var lastDeliveredAt: Date?
+    var lastFailedContext: (sourceText: String, targetAppPID: pid_t?, delta: TextInsertionDelta?, element: AXUIElement?, usedCompatibleFullReplace: Bool, usedPasteUndo: Bool)?
+
+    private var permissionPollTimer: Timer?
+    private var appActivationObserver: NSObjectProtocol?
 
     public init(
         configStore: AppConfigStore = AppConfigStore(),
@@ -70,14 +81,22 @@ public final class VoiceBridgeCoordinator: ObservableObject {
     }
 
     public func start() {
+        startAppPrewarmingObserver()
         refreshPermissions()
         isMonitorRunning = hotkeyMonitor.start()
+        updatePermissionPollingState()
         onMenuStateChanged?()
     }
 
     public func stop() {
+        stopPermissionPolling()
+        if let observer = appActivationObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(observer)
+            appActivationObserver = nil
+        }
         cancelAllTimers()
         activeTranslationTask?.cancel()
+        nativeInterceptTask?.cancel()
         hotkeyMonitor.stop()
         isMonitorRunning = false
     }
@@ -95,7 +114,47 @@ public final class VoiceBridgeCoordinator: ObservableObject {
             hotkeyMonitor.stop()
             isMonitorRunning = false
         }
+        updatePermissionPollingState()
         onMenuStateChanged?()
+    }
+
+    private func updatePermissionPollingState() {
+        if isHotkeyEngineReady {
+            stopPermissionPolling()
+        } else if permissionPollTimer == nil {
+            permissionPollTimer = Timer.scheduledTimer(withTimeInterval: 1.2, repeats: true) { [weak self] _ in
+                Task { @MainActor in
+                    self?.refreshPermissions()
+                }
+            }
+        }
+    }
+
+    private func stopPermissionPolling() {
+        permissionPollTimer?.invalidate()
+        permissionPollTimer = nil
+    }
+
+    private func startAppPrewarmingObserver() {
+        guard appActivationObserver == nil else { return }
+        if let current = NSWorkspace.shared.frontmostApplication,
+           current.bundleIdentifier != Bundle.main.bundleIdentifier {
+            accessibilityBridge.prewarmApplication(pid: current.processIdentifier)
+        }
+        appActivationObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                  app.bundleIdentifier != Bundle.main.bundleIdentifier else {
+                return
+            }
+            let pid = app.processIdentifier
+            Task { @MainActor in
+                self?.accessibilityBridge.prewarmApplication(pid: pid)
+            }
+        }
     }
 
     public func saveConfig(_ updated: AppConfig) {
@@ -140,7 +199,7 @@ public final class VoiceBridgeCoordinator: ObservableObject {
 
     public func translatePreview(text: String) async throws -> (output: String, latencyMs: Int) {
         let start = Date()
-        let apiKey = loadAPIKey(for: config.providerKind)
+        let apiKey = loadAPIKey(for: config)
         let output = try await translationClient.translate(
             text: text,
             preset: config.activePreset,
@@ -148,7 +207,13 @@ public final class VoiceBridgeCoordinator: ObservableObject {
             apiKey: apiKey
         )
         let latencyMs = Int(Date().timeIntervalSince(start) * 1000)
-        recordHistory(source: text, translated: output, error: nil)
+        recordHistory(
+            source: text,
+            translated: output,
+            error: nil,
+            translationLatencyMs: latencyMs,
+            captureChannelLabel: "沙盒试译"
+        )
         return (output, latencyMs)
     }
 
@@ -156,8 +221,28 @@ public final class VoiceBridgeCoordinator: ObservableObject {
         keychainStore.loadSecret(for: KeychainStore.accountKey(for: provider)) ?? ""
     }
 
+    /// Loads host-scoped API key first, automatically falling back to legacy provider-wide key
+    /// so existing user configurations upgrade seamlessly without re-entering credentials.
+    public func loadAPIKey(for config: AppConfig) -> String {
+        let scoped = KeychainStore.accountKey(for: config.providerKind, baseURL: config.baseURL)
+        if let value = keychainStore.loadSecret(for: scoped), !value.isEmpty {
+            return value
+        }
+        return loadAPIKey(for: config.providerKind)
+    }
+
     public func saveAPIKey(_ key: String, for provider: APIProviderKind) throws {
         try keychainStore.saveSecret(key, for: KeychainStore.accountKey(for: provider))
+    }
+
+    public func saveAPIKey(_ key: String, for config: AppConfig) throws {
+        let scoped = KeychainStore.accountKey(for: config.providerKind, baseURL: config.baseURL)
+        try keychainStore.saveSecret(key, for: scoped)
+        // Keep legacy slot updated too when empty or matching, ensuring backward compatibility
+        let legacy = KeychainStore.accountKey(for: config.providerKind)
+        if legacy != scoped, (keychainStore.loadSecret(for: legacy)?.isEmpty ?? true) {
+            try? keychainStore.saveSecret(key, for: legacy)
+        }
     }
 
     public func testAPIConnection(config testConfig: AppConfig, apiKey: String) async throws -> (output: String, latencyMs: Int) {
@@ -193,10 +278,11 @@ public final class VoiceBridgeCoordinator: ObservableObject {
         }
         let preset = config.activePreset
         let currentConfig = config
-        let apiKey = loadAPIKey(for: currentConfig.providerKind)
+        let apiKey = loadAPIKey(for: currentConfig)
         toastController.show(message: "✨ 正在翻译剪贴板（\(preset.shortLabel)）…", durationSeconds: 10)
 
         Task {
+            let start = Date()
             do {
                 let translated = try await translationClient.translate(
                     text: text,
@@ -204,24 +290,41 @@ public final class VoiceBridgeCoordinator: ObservableObject {
                     config: currentConfig,
                     apiKey: apiKey
                 )
+                let latencyMs = Int(Date().timeIntervalSince(start) * 1000)
                 pasteboardService.copyPlainText(translated)
-                recordHistory(source: text, translated: translated, error: nil)
-                toastController.show(message: "✓ 译文已写入剪贴板")
+                recordHistory(
+                    source: text,
+                    translated: translated,
+                    error: nil,
+                    translationLatencyMs: latencyMs,
+                    captureChannelLabel: "剪贴板"
+                )
+                toastController.show(message: "✓ 译文已写入剪贴板（\(latencyMs) ms）")
             } catch {
-                recordHistory(source: text, translated: nil, error: error.localizedDescription)
+                recordHistory(source: text, translated: nil, error: error.localizedDescription, captureChannelLabel: "剪贴板")
                 toastController.show(message: "⚠ \(error.localizedDescription)", durationSeconds: 2.5)
             }
         }
     }
 
-    func recordHistory(source: String, translated: String?, error: String?) {
+    func recordHistory(
+        source: String,
+        translated: String?,
+        error: String?,
+        captureLatencyMs: Int? = nil,
+        translationLatencyMs: Int? = nil,
+        captureChannelLabel: String? = nil
+    ) {
         let preset = config.activePreset
         historyStore.record(HistoryItem(
             presetName: preset.name,
             presetShortLabel: preset.shortLabel,
             sourceText: source,
             translatedText: translated,
-            errorMessage: error
+            errorMessage: error,
+            captureLatencyMs: captureLatencyMs,
+            translationLatencyMs: translationLatencyMs,
+            captureChannelLabel: captureChannelLabel
         ))
         history = historyStore.items
         onMenuStateChanged?()
@@ -237,19 +340,28 @@ public final class VoiceBridgeCoordinator: ObservableObject {
                 presetName: "中 ↔ 英（商务邮件）",
                 presetShortLabel: "EN·Mail",
                 sourceText: "明天下午三点方便发一份更新后的报价单给我吗？谢谢！",
-                translatedText: "Could you please send me the updated quotation by 3:00 PM tomorrow? Thank you!"
+                translatedText: "Could you please send me the updated quotation by 3:00 PM tomorrow? Thank you!",
+                captureLatencyMs: 240,
+                translationLatencyMs: 520,
+                captureChannelLabel: "AX 精准"
             ),
             HistoryItem(
                 presetName: "中 ↔ 德（正式 Sie）",
                 presetShortLabel: "DE·Sie",
                 sourceText: "感谢您的来信，我们下周二上午可以安排线上会议。",
-                translatedText: "Vielen Dank für Ihre Nachricht. Wir können am nächsten Dienstagvormittag gerne ein Online-Meeting vereinbaren."
+                translatedText: "Vielen Dank für Ihre Nachricht. Wir können am nächsten Dienstagvormittag gerne ein Online-Meeting vereinbaren.",
+                captureLatencyMs: 1120,
+                translationLatencyMs: 610,
+                captureChannelLabel: "兼容捕获"
             ),
             HistoryItem(
                 presetName: "中 ↔ 英（自然）",
                 presetShortLabel: "EN",
                 sourceText: "这个方案整体没问题，我们下午同步一下细节。",
-                translatedText: "This plan looks solid overall—let's sync on the details this afternoon."
+                translatedText: "This plan looks solid overall—let's sync on the details this afternoon.",
+                captureLatencyMs: 210,
+                translationLatencyMs: 430,
+                captureChannelLabel: "剪贴板"
             )
         ]
     }

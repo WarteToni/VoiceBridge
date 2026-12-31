@@ -71,20 +71,23 @@ public enum HotkeyAction {
     case voiceTranslateUp
     case switchLanguage
     case selectionTranslate
+    case rescueTranslate
     case escapePressed
+    case returnPressed
 }
 
 public final class HotkeyMonitor {
     public var onAction: ((HotkeyAction) -> Void)?
     public var onDiagnosticKeyEvent: ((String) -> Void)?
     public var isHUDActiveProvider: (() -> Bool)?
+    public var shouldConsumeReturnKeyProvider: (() -> Bool)?
 
     private var config: AppConfig
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
 
     private var pressedModifiers: Set<ModifierKey> = []
-    private var isDoubaoNativeHeld = false
+    public private(set) var isDoubaoNativeHeld = false
     private var isVoiceChordHeld = false
 
     private var recordingHandler: ((HotkeyCombo) -> Void)?
@@ -235,6 +238,16 @@ public final class HotkeyMonitor {
                 return nil
             }
 
+            // Return (36) / Keypad Enter (76) while actionable HUD (waiting/error/rescue) is shown
+            if (keyCode == 36 || keyCode == 76),
+               pressedModifiers.isEmpty,
+               shouldConsumeReturnKeyProvider?() == true {
+                DispatchQueue.main.async { [weak self] in
+                    self?.onAction?(.returnPressed)
+                }
+                return nil
+            }
+
             let isAutoRepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
             if !isAutoRepeat {
                 if config.switchLanguageHotkey.matches(pressedModifierKeys: pressedModifiers, keyCode: keyCode) {
@@ -247,6 +260,13 @@ public final class HotkeyMonitor {
                 if config.selectionTranslateHotkey.matches(pressedModifierKeys: pressedModifiers, keyCode: keyCode) {
                     DispatchQueue.main.async { [weak self] in
                         self?.onAction?(.selectionTranslate)
+                    }
+                    return nil
+                }
+
+                if config.rescueTranslateHotkey.matches(pressedModifierKeys: pressedModifiers, keyCode: keyCode) {
+                    DispatchQueue.main.async { [weak self] in
+                        self?.onAction?(.rescueTranslate)
                     }
                     return nil
                 }
@@ -281,11 +301,17 @@ public final class HotkeyMonitor {
 
     private func handleModifierChordChecks() {
         // 1. Always observe Doubao native push-to-talk chord passively (never swallowed!)
+        // Use superset match when already holding so a transient extra modifier (e.g., Karabiner handoff)
+        // does not prematurely split a single voice session.
         if config.doubaoNativeHotkey.isModifierOnly {
-            let matchedNative = config.doubaoNativeHotkey.matches(
+            let exactNative = config.doubaoNativeHotkey.matches(
                 pressedModifierKeys: pressedModifiers,
                 keyCode: nil
             )
+            let holdingNative = isDoubaoNativeHeld
+                && config.doubaoNativeHotkey.modifierKeys.isSubset(of: pressedModifiers)
+            let matchedNative = exactNative || holdingNative
+
             if matchedNative && !isDoubaoNativeHeld {
                 isDoubaoNativeHeld = true
                 DispatchQueue.main.async { [weak self] in

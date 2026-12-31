@@ -63,4 +63,48 @@ final class TextDiffEngineTests: XCTestCase {
         XCTAssertNil(TextDiffEngine.computeInsertion(before: "hello", after: "hell"))
         XCTAssertNil(TextDiffEngine.computeInsertion(before: "hello", after: "hello   "))
     }
+
+    func testReplacingLongSelectionWithShorterSpeechText() {
+        let before = "Hello, this is a very long placeholder paragraph to replace."
+        let selected = "this is a very long placeholder paragraph"
+        let offset = "Hello, ".utf16.count
+        let after = "Hello, 简短新内容 to replace."
+
+        let delta = TextDiffEngine.computeInsertion(
+            before: before,
+            after: after,
+            preferredInsertionUTF16Offset: offset,
+            selectedUTF16Length: selected.utf16.count
+        )
+
+        XCTAssertEqual(delta?.utf16Location, offset)
+        XCTAssertEqual(delta?.utf16Length, "简短新内容".utf16.count)
+        XCTAssertEqual(delta?.insertedText, "简短新内容")
+    }
+
+    func testAdaptiveDebounceAcceleratesPasteAndShortText() {
+        let pasteDelay = TextDiffEngine.computeAdaptiveDebounceSeconds(
+            channel: .pasteboardCommit,
+            textLength: 40,
+            baseDebounceMs: 680,
+            adaptiveEnabled: true
+        )
+        XCTAssertEqual(pasteDelay, 0.16, accuracy: 0.001)
+
+        let shortAXDelay = TextDiffEngine.computeAdaptiveDebounceSeconds(
+            channel: .accessibilityDiff,
+            textLength: 8,
+            baseDebounceMs: 680,
+            adaptiveEnabled: true
+        )
+        XCTAssertEqual(shortAXDelay, 0.28, accuracy: 0.001)
+
+        let disabledDelay = TextDiffEngine.computeAdaptiveDebounceSeconds(
+            channel: .pasteboardCommit,
+            textLength: 8,
+            baseDebounceMs: 680,
+            adaptiveEnabled: false
+        )
+        XCTAssertEqual(disabledDelay, 0.68, accuracy: 0.001)
+    }
 }

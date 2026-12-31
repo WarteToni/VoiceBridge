@@ -3,6 +3,8 @@ import AppKit
 import Foundation
 
 public enum PermissionManager {
+    public static let bundleIdentifier = Bundle.main.bundleIdentifier ?? "com.voicebridge.app"
+
     public static var isAccessibilityGranted: Bool {
         AXIsProcessTrusted()
     }
@@ -15,6 +17,19 @@ public enum PermissionManager {
         isAccessibilityGranted && isInputMonitoringGranted
     }
 
+    public static var isRunningFromApplications: Bool {
+        Bundle.main.bundlePath.hasPrefix("/Applications/")
+    }
+
+    public static var isKarabinerRuleInstalled: Bool {
+        let path = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".config/karabiner/karabiner.json")
+        guard let content = try? String(contentsOf: path, encoding: .utf8) else {
+            return false
+        }
+        return content.contains("VoiceBridge") || content.contains("\"f19\"")
+    }
+
     @discardableResult
     public static func requestAccessibilityPrompt() -> Bool {
         let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
@@ -24,6 +39,24 @@ public enum PermissionManager {
     @discardableResult
     public static func requestInputMonitoringPrompt() -> Bool {
         CGRequestListenEventAccess()
+    }
+
+    /// Resets stale TCC Accessibility entry (common after ad-hoc rebuilds) and re-opens the System Settings pane.
+    @discardableResult
+    public static func resetStaleAccessibilityPermission() -> Bool {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
+        process.arguments = ["reset", "Accessibility", bundleIdentifier]
+        do {
+            try process.run()
+            process.waitUntilExit()
+            _ = requestAccessibilityPrompt()
+            openAccessibilitySettings()
+            return process.terminationStatus == 0
+        } catch {
+            openAccessibilitySettings()
+            return false
+        }
     }
 
     public static func openAccessibilitySettings() {

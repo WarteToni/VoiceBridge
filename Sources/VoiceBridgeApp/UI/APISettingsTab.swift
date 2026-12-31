@@ -30,7 +30,7 @@ public struct APISettingsTab: View {
                                 draftConfig.providerKind = template.kind
                                 draftConfig.baseURL = template.baseURL
                                 draftConfig.modelName = template.defaultModel
-                                apiKeyInput = coordinator.loadAPIKey(for: template.kind)
+                                apiKeyInput = coordinator.loadAPIKey(for: draftConfig)
                                 onSave()
                             } label: {
                                 HStack(spacing: 10) {
@@ -72,8 +72,8 @@ public struct APISettingsTab: View {
                             }
                         }
                         .pickerStyle(.segmented)
-                        .onChange(of: draftConfig.providerKind) { newKind in
-                            apiKeyInput = coordinator.loadAPIKey(for: newKind)
+                        .onChange(of: draftConfig.providerKind) { _ in
+                            apiKeyInput = coordinator.loadAPIKey(for: draftConfig)
                             onSave()
                         }
 
@@ -106,6 +106,20 @@ public struct APISettingsTab: View {
                                 Slider(value: $draftConfig.requestTimeoutSeconds, in: 5...30, step: 1)
                             }
                         }
+
+                        Divider()
+
+                        Toggle("极速翻译模式（自动关闭 GLM / Gemini / 豆包深度思考链，显著提速）", isOn: Binding(
+                            get: { draftConfig.disableModelThinking },
+                            set: { draftConfig.disableModelThinking = $0; onSave() }
+                        ))
+                        .font(.system(size: 12))
+
+                        Toggle("HUD 实时流式预览译文（边生成边显示，体感更快）", isOn: Binding(
+                            get: { draftConfig.enableStreamingPreview },
+                            set: { draftConfig.enableStreamingPreview = $0; onSave() }
+                        ))
+                        .font(.system(size: 12))
 
                         HStack(spacing: 10) {
                             Button("保存配置与密钥") {
@@ -146,8 +160,8 @@ public struct APISettingsTab: View {
     private func saveAPIAndConfig() {
         onSave()
         do {
-            try coordinator.saveAPIKey(apiKeyInput, for: draftConfig.providerKind)
-            testStatusMessage = "✓ 配置与密钥已安全保存"
+            try coordinator.saveAPIKey(apiKeyInput, for: draftConfig)
+            testStatusMessage = "✓ 配置与密钥已安全保存（按服务商独立存储）"
         } catch {
             testStatusMessage = "⚠ 钥匙串保存失败：\(error.localizedDescription)"
         }

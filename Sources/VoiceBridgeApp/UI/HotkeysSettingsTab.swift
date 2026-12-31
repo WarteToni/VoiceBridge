@@ -24,18 +24,45 @@ public struct HotkeysSettingsTab: View {
     private var permissionsCard: some View {
         SettingsCard(
             title: "macOS 系统权限与实时按键自检",
-            subtitle: "全局热键仅需「辅助功能」权限即可运行；重装新版后如未生效，请在系统设置里点「-」删除旧项再重新添加"
+            subtitle: "授权后每秒自动生效无需重启；若系统设置看似已开却仍显示未授权，点击「重置旧权限」即可清理旧签名残留"
         ) {
             VStack(spacing: 10) {
-                permissionRow(
-                    title: "辅助功能（Accessibility · 必需）",
-                    granted: coordinator.isAccessibilityGranted,
-                    statusText: coordinator.isAccessibilityGranted ? "已授权" : "未授权",
-                    onOpen: {
-                        _ = PermissionManager.requestAccessibilityPrompt()
-                        PermissionManager.openAccessibilitySettings()
+                if !PermissionManager.isRunningFromApplications {
+                    HStack(spacing: 8) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundColor(.orange)
+                        Text("当前未从 /Applications 运行，可能导致权限无法持久化。建议拖入 /Applications 后启动。")
+                            .font(.system(size: 11))
+                            .foregroundColor(.orange)
+                        Spacer()
                     }
-                )
+                    .padding(8)
+                    .background(Color.orange.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
+                }
+
+                HStack {
+                    Image(systemName: coordinator.isAccessibilityGranted ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                        .foregroundColor(coordinator.isAccessibilityGranted ? .green : .orange)
+                    Text("辅助功能（Accessibility · 必需）")
+                        .font(.system(size: 12.5, weight: .medium))
+                    Spacer()
+                    Text(coordinator.isAccessibilityGranted ? "已授权" : "未授权")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundColor(coordinator.isAccessibilityGranted ? .green : .secondary)
+                    if !coordinator.isAccessibilityGranted {
+                        Button("重置旧权限") {
+                            PermissionManager.resetStaleAccessibilityPermission()
+                        }
+                        .controlSize(.small)
+                        .buttonStyle(.bordered)
+                        Button("前往设置") {
+                            _ = PermissionManager.requestAccessibilityPrompt()
+                            PermissionManager.openAccessibilitySettings()
+                        }
+                        .controlSize(.small)
+                        .buttonStyle(.borderedProminent)
+                    }
+                }
                 Divider()
                 permissionRow(
                     title: "热键监听引擎（CGEventTap）",
@@ -46,14 +73,11 @@ public struct HotkeysSettingsTab: View {
                 )
                 Divider()
                 permissionRow(
-                    title: "输入监听（Input Monitoring · 可选）",
-                    granted: coordinator.isInputMonitoringGranted,
-                    statusText: coordinator.isInputMonitoringGranted ? "已授权" : "无需强制（已由辅助功能接管）",
-                    onOpen: {
-                        _ = PermissionManager.requestInputMonitoringPrompt()
-                        PermissionManager.openInputMonitoringSettings()
-                    },
-                    buttonTitle: "去登记"
+                    title: "Karabiner 双键直出规则",
+                    granted: PermissionManager.isKarabinerRuleInstalled,
+                    statusText: PermissionManager.isKarabinerRuleInstalled ? "已检测到 VoiceBridge 规则" : "未检测到（可选）",
+                    onOpen: {},
+                    buttonTitle: ""
                 )
 
                 HStack(spacing: 8) {
@@ -101,7 +125,7 @@ public struct HotkeysSettingsTab: View {
             Text(statusText)
                 .font(.system(size: 11.5, weight: .semibold))
                 .foregroundColor(granted ? .green : .secondary)
-            if !granted {
+            if !granted && !buttonTitle.isEmpty {
                 Button(buttonTitle, action: onOpen)
                     .controlSize(.small)
                     .buttonStyle(.bordered)
@@ -135,7 +159,7 @@ public struct HotkeysSettingsTab: View {
                 }
 
                 HStack {
-                    Text("等待豆包智能整理完成防抖：\(draftConfig.captureDebounceMs) ms")
+                    Text("长段智能整理最大防抖：\(draftConfig.captureDebounceMs) ms")
                         .font(.system(size: 12))
                         .foregroundColor(.secondary)
                     Slider(
@@ -147,6 +171,18 @@ public struct HotkeysSettingsTab: View {
                         step: 50
                     )
                 }
+
+                Toggle("智能自适应防抖（剪贴板整段 240 ms / 短句 360 ms 极速触发）", isOn: Binding(
+                    get: { draftConfig.adaptiveDebounceEnabled },
+                    set: { draftConfig.adaptiveDebounceEnabled = $0; onSave() }
+                ))
+                .font(.system(size: 12))
+
+                Toggle("微信 4.x / 非辅助功能软件自动兼容捕获（强烈推荐）", isOn: Binding(
+                    get: { draftConfig.enableCompatibleAppFallback },
+                    set: { draftConfig.enableCompatibleAppFallback = $0; onSave() }
+                ))
+                .font(.system(size: 12))
             }
         }
     }
@@ -228,8 +264,8 @@ public struct HotkeysSettingsTab: View {
                 )
                 Divider()
                 HotkeyRecorderView(
-                    title: "划词原地翻译替换（方案 A）",
-                    subtitle: "任意软件选中文字后按下，直接原地替换译文",
+                    title: "划词原地翻译 / 只读弹窗（方案 A）",
+                    subtitle: "可编辑框直接原地替换，网页/PDF 等只读区自动弹出译文卡片",
                     iconName: "text.cursor",
                     iconColor: .orange,
                     combo: draftConfig.selectionTranslateHotkey,
@@ -238,6 +274,19 @@ public struct HotkeysSettingsTab: View {
                     onRecordStart: { coordinator.beginHotkeyRecording(modifierOnly: false, completion: $0) },
                     onRecordCancel: { coordinator.cancelHotkeyRecording() },
                     onChange: { draftConfig.selectionTranslateHotkey = $0; onSave() }
+                )
+                Divider()
+                HotkeyRecorderView(
+                    title: "一键救场翻译（补救未触发 / 整框翻译）",
+                    subtitle: "若某次语音未自动触发或忘开翻译，按一下立即抓取当前输入框并原地翻译替换",
+                    iconName: "lifepreserver.fill",
+                    iconColor: .pink,
+                    combo: draftConfig.rescueTranslateHotkey,
+                    modifierOnly: false,
+                    defaultCombo: .defaultRescueTranslate,
+                    onRecordStart: { coordinator.beginHotkeyRecording(modifierOnly: false, completion: $0) },
+                    onRecordCancel: { coordinator.cancelHotkeyRecording() },
+                    onChange: { draftConfig.rescueTranslateHotkey = $0; onSave() }
                 )
             }
         }
