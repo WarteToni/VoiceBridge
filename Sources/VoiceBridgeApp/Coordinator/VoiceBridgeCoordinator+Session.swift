@@ -117,7 +117,6 @@ extension VoiceBridgeCoordinator {
         let currentConfig = config
         let apiKey = loadAPIKey(for: currentConfig)
         let targetPID = NSWorkspace.shared.frontmostApplication?.processIdentifier
-        let targetAppName = NSWorkspace.shared.frontmostApplication?.localizedName ?? "当前应用"
 
         Task { [weak self] in
             guard let self else { return }
@@ -144,13 +143,10 @@ extension VoiceBridgeCoordinator {
 
             self.hudController.showPassiveBanner(
                 preset: preset,
-                status: "救场翻译中（\(targetAppName)）…",
-                preview: sourceText,
-                channelBadge: "一键救场",
-                channelBadgeWarning: false,
+                status: "救场翻译中…",
+                tone: .working,
                 showWaveform: false,
                 isSpinning: true,
-                isError: false,
                 actionMode: .none
             )
 
@@ -161,21 +157,7 @@ extension VoiceBridgeCoordinator {
                     preset: preset,
                     config: currentConfig,
                     apiKey: apiKey,
-                    onPartialText: { [weak self] partial in
-                        Task { @MainActor in
-                            self?.hudController.showPassiveBanner(
-                                preset: preset,
-                                status: "正在生成 \(preset.shortLabel) 译文…",
-                                preview: partial,
-                                channelBadge: "一键救场",
-                                channelBadgeWarning: false,
-                                showWaveform: false,
-                                isSpinning: true,
-                                isError: false,
-                                actionMode: .none
-                            )
-                        }
-                    }
+                    onPartialText: nil
                 )
                 let latencyMs = Int(Date().timeIntervalSince(start) * 1000)
                 self.recordHistory(
@@ -187,19 +169,34 @@ extension VoiceBridgeCoordinator {
                 )
                 self.lastDeliveredTranslation = translated
                 self.lastDeliveredAt = Date()
-                self.hudController.hide()
 
                 let focusSame = (targetPID == nil || NSWorkspace.shared.frontmostApplication?.processIdentifier == targetPID)
                 if !focusSame {
                     self.pasteboardService.copyPlainText(translated)
-                    self.toastController.show(message: "✓ 已切换窗口，译文已复制（\(latencyMs) ms）", durationSeconds: 2.0)
+                    self.hudController.showPassiveBanner(
+                        preset: preset,
+                        status: "已切窗 · 译文已复制 (⌘V)",
+                        tone: .warning,
+                        showWaveform: false,
+                        isSpinning: false,
+                        actionMode: .none,
+                        autoHideAfterSeconds: 2.0
+                    )
                 } else if replaceEntireBox {
                     await self.pasteboardService.replaceAllTextWithPaste(
                         translated,
                         shouldRestoreClipboard: currentConfig.restoreClipboardAfterPaste
                     )
                     SoundFeedback.play(.translated, enabled: currentConfig.enableSoundFeedback)
-                    self.showToastIfEnabled("✓ 已救场替换为 \(preset.shortLabel)（\(latencyMs) ms）", durationSeconds: 1.3)
+                    self.hudController.showPassiveBanner(
+                        preset: preset,
+                        status: "✓ 已救场替换 · \(latencyMs)ms",
+                        tone: .success,
+                        showWaveform: false,
+                        isSpinning: false,
+                        actionMode: .none,
+                        autoHideAfterSeconds: 1.0
+                    )
                 } else {
                     self.pasteboardService.writeAndPaste(
                         translated,
@@ -207,7 +204,15 @@ extension VoiceBridgeCoordinator {
                         shouldRestoreClipboard: currentConfig.restoreClipboardAfterPaste
                     )
                     SoundFeedback.play(.translated, enabled: currentConfig.enableSoundFeedback)
-                    self.showToastIfEnabled("✓ 已替换为 \(preset.shortLabel)（\(latencyMs) ms）", durationSeconds: 1.2)
+                    self.hudController.showPassiveBanner(
+                        preset: preset,
+                        status: "✓ 已替换 · \(latencyMs)ms",
+                        tone: .success,
+                        showWaveform: false,
+                        isSpinning: false,
+                        actionMode: .none,
+                        autoHideAfterSeconds: 0.9
+                    )
                 }
             } catch {
                 if !replaceEntireBox {
@@ -226,12 +231,9 @@ extension VoiceBridgeCoordinator {
                 self.hudController.showPassiveBanner(
                     preset: preset,
                     status: error.localizedDescription,
-                    preview: sourceText,
-                    channelBadge: "可按 ↵ 重试",
-                    channelBadgeWarning: true,
+                    tone: .error,
                     showWaveform: false,
                     isSpinning: false,
-                    isError: true,
                     actionMode: .retry(sourceText: sourceText)
                 )
             }
@@ -281,19 +283,17 @@ extension VoiceBridgeCoordinator {
                 )
 
                 // If user selected text in a read-only area (web page / PDF / chat log),
-                // show a non-activating result card instead of uselessly firing Cmd+V!
+                // expand into a compact read-only translation card so the user can read & copy it.
                 if isEditable == false {
                     self.pasteboardService.restoreSnapshot(snapshot)
                     SoundFeedback.play(.translated, enabled: currentConfig.enableSoundFeedback)
                     self.hudController.showPassiveBanner(
                         preset: preset,
-                        status: "划词译文（只读页面 · \(latencyMs) ms）",
-                        preview: translated,
-                        channelBadge: "只读预览",
-                        channelBadgeWarning: false,
+                        status: "划词译文 · \(latencyMs)ms",
+                        expandedBodyText: translated,
+                        tone: .neutral,
                         showWaveform: false,
                         isSpinning: false,
-                        isError: false,
                         actionMode: .copyResult(translatedText: translated),
                         autoHideAfterSeconds: 8.0
                     )

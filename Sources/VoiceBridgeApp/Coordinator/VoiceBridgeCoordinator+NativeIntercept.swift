@@ -58,21 +58,13 @@ extension VoiceBridgeCoordinator {
         SoundFeedback.play(.listenStart, enabled: config.enableSoundFeedback)
 
         let usesCompatibleMode = (nativeBeforeSnapshot == nil)
-        let badge = usesCompatibleMode ? "兼容模式 · \(nativeTargetAppName)" : "精准捕获"
-        let placeholder = usesCompatibleMode
-            ? "当前应用使用兼容模式，松手等待豆包上屏后将自动识别翻译（也可按 ↵ 立即救场）…"
-            : "按住豆包原键说完后，整理好的中文将自动替换为译文…"
-
         hudController.showPassiveBanner(
             preset: config.activePreset,
-            status: "正在听你用豆包说话 · 松手后自动翻译",
-            preview: "",
-            placeholder: placeholder,
-            channelBadge: badge,
-            channelBadgeWarning: usesCompatibleMode,
+            status: usesCompatibleMode ? "聆听中 · 兼容" : "聆听中",
+            captureIndicatorWarning: usesCompatibleMode,
+            tone: .neutral,
             showWaveform: true,
             isSpinning: false,
-            isError: false,
             actionMode: .none
         )
     }
@@ -90,20 +82,14 @@ extension VoiceBridgeCoordinator {
         let currentPreset = config.activePreset
         let currentConfig = config
         let usesCompatibleMode = (beforeSnapshot == nil)
-        let badge = usesCompatibleMode ? "兼容模式 · \(targetAppName)" : "精准捕获"
 
         hudController.showPassiveBanner(
             preset: currentPreset,
-            status: usesCompatibleMode ? "等待豆包上屏至 \(targetAppName)…" : "等待豆包整理上屏…",
-            preview: "",
-            placeholder: usesCompatibleMode
-                ? "豆包上屏后自动捕获翻译；若文字已上屏可直接按 ↵ 立即触发…"
-                : "正在监听豆包整理完成…",
-            channelBadge: badge,
-            channelBadgeWarning: usesCompatibleMode,
-            showWaveform: true,
+            status: "等待上屏…",
+            captureIndicatorWarning: usesCompatibleMode,
+            tone: .neutral,
+            showWaveform: false,
             isSpinning: true,
-            isError: false,
             actionMode: usesCompatibleMode ? .rescueInput : .none
         )
 
@@ -156,7 +142,7 @@ extension VoiceBridgeCoordinator {
         }
     }
 
-    // MARK: - Multi-Channel Capture + Streaming Translation + Safe Replacement
+    // MARK: - Multi-Channel Capture + Low-Latency Translation + Safe Replacement
 
     private func runNativeCaptureAndReplace(
         sessionId: UUID,
@@ -177,12 +163,10 @@ extension VoiceBridgeCoordinator {
         var latestPasteText: String?
         var latestFallbackFullText: String?
         var activeChannel: CaptureChannelKind = .accessibilityDiff
+        var revisionCount = 0
         var lastChangeAt: Date?
         var compatibleProbeCount = 0
         var lateBaselineText: String?
-
-        let usesCompatibleMode = (beforeSnapshot == nil)
-        let badge = usesCompatibleMode ? "兼容模式 · \(targetAppName)" : "精准捕获"
 
         while !Task.isCancelled && nativeInterceptSessionId == sessionId {
             let elapsed = Date().timeIntervalSince(captureStart)
@@ -200,16 +184,15 @@ extension VoiceBridgeCoordinator {
                         latestDelta = delta
                         latestElement = latest.element
                         activeChannel = .accessibilityDiff
+                        revisionCount += 1
                         lastChangeAt = Date()
                         hudController.showPassiveBanner(
                             preset: preset,
-                            status: "已捕获豆包内容，等待整理稳定…",
-                            preview: delta.insertedText,
-                            channelBadge: "精准捕获",
-                            channelBadgeWarning: false,
+                            status: revisionCount >= 2 ? "整理完成 · 即将翻译" : "等待豆包整理…",
+                            captureIndicatorWarning: false,
+                            tone: .working,
                             showWaveform: false,
                             isSpinning: true,
-                            isError: false,
                             actionMode: .translateNow
                         )
                     }
@@ -225,16 +208,15 @@ extension VoiceBridgeCoordinator {
                             latestDelta = delta
                             latestElement = current.element
                             activeChannel = .accessibilityDiff
+                            revisionCount += 1
                             lastChangeAt = Date()
                             hudController.showPassiveBanner(
                                 preset: preset,
-                                status: "已捕获豆包内容，等待整理稳定…",
-                                preview: delta.insertedText,
-                                channelBadge: "精准捕获",
-                                channelBadgeWarning: false,
+                                status: revisionCount >= 2 ? "整理完成 · 即将翻译" : "等待豆包整理…",
+                                captureIndicatorWarning: false,
+                                tone: .working,
                                 showWaveform: false,
                                 isSpinning: true,
-                                isError: false,
                                 actionMode: .translateNow
                             )
                         }
@@ -254,17 +236,16 @@ extension VoiceBridgeCoordinator {
                    text != initialPasteText?.trimmingCharacters(in: .whitespacesAndNewlines),
                    text != latestPasteText {
                     latestPasteText = text
+                    revisionCount += 1
                     if latestDelta == nil {
                         activeChannel = .pasteboardCommit
                         hudController.showPassiveBanner(
                             preset: preset,
-                            status: "已捕获豆包整理内容…",
-                            preview: text,
-                            channelBadge: "剪贴板捕获",
-                            channelBadgeWarning: false,
+                            status: "整理完成 · 即将翻译",
+                            captureIndicatorWarning: false,
+                            tone: .working,
                             showWaveform: false,
                             isSpinning: true,
-                            isError: false,
                             actionMode: .translateNow
                         )
                     }
@@ -296,29 +277,51 @@ extension VoiceBridgeCoordinator {
                    !firstProbed.isEmpty,
                    !isRecentlyDeliveredTranslation(firstProbed) {
                     var finalProbed = firstProbed
-                    // Brief 200ms confirmation so we catch Doubao's final polished text without feeling slow
-                    if !forceTranslateNowRequested && isFrontmostAppMatching(targetAppPID) {
-                        try? await Task.sleep(nanoseconds: 200_000_000)
-                        if let confirmProbed = await pasteboardService.probeAllTextSafely()?
-                            .trimmingCharacters(in: .whitespacesAndNewlines),
-                           !confirmProbed.isEmpty,
-                           !isRecentlyDeliveredTranslation(confirmProbed) {
-                            finalProbed = confirmProbed
+                    var sawPolishRewrite = false
+
+                    // Wait for Doubao's smart organization pass to settle in WeChat/non-AX inputs:
+                    // sample up to 2 confirmation checks (~520ms total) so raw spoken drafts aren't
+                    // translated prematurely before Doubao rewrites them into clean organized Chinese.
+                    if !forceTranslateNowRequested {
+                        hudController.showPassiveBanner(
+                            preset: preset,
+                            status: "等待豆包整理…",
+                            captureIndicatorWarning: true,
+                            tone: .working,
+                            showWaveform: false,
+                            isSpinning: true,
+                            actionMode: .translateNow
+                        )
+                        for _ in 0..<2 {
+                            try? await Task.sleep(nanoseconds: 280_000_000)
+                            if Task.isCancelled || forceTranslateNowRequested || !isFrontmostAppMatching(targetAppPID) {
+                                break
+                            }
+                            if let confirmProbed = await pasteboardService.probeAllTextSafely()?
+                                .trimmingCharacters(in: .whitespacesAndNewlines),
+                               !confirmProbed.isEmpty,
+                               !isRecentlyDeliveredTranslation(confirmProbed) {
+                                if confirmProbed != finalProbed {
+                                    finalProbed = confirmProbed
+                                    sawPolishRewrite = true
+                                } else if sawPolishRewrite {
+                                    break
+                                }
+                            }
                         }
                     }
+
                     latestFallbackFullText = finalProbed
                     activeChannel = .compatibleFallback
                     lastChangeAt = Date()
                     hudController.showPassiveBanner(
                         preset: preset,
-                        status: "已捕获 \(targetAppName) 文本，立即翻译…",
-                        preview: finalProbed,
-                        channelBadge: "兼容捕获 · \(targetAppName)",
-                        channelBadgeWarning: true,
+                        status: "翻译中…",
+                        captureIndicatorWarning: true,
+                        tone: .working,
                         showWaveform: false,
                         isSpinning: true,
-                        isError: false,
-                        actionMode: .translateNow
+                        actionMode: .none
                     )
                     break
                 }
@@ -330,12 +333,13 @@ extension VoiceBridgeCoordinator {
                 break
             }
 
-            // Adaptive stability check
+            // Revision-aware stability check: wait patiently on raw draft (rev 1), fire fast once polished (rev >= 2)
             if let changedAt = lastChangeAt {
                 let currentLen = (latestDelta?.insertedText ?? latestPasteText ?? latestFallbackFullText ?? "").count
                 let requiredDebounce = TextDiffEngine.computeAdaptiveDebounceSeconds(
                     channel: activeChannel,
                     textLength: currentLen,
+                    revisionCount: max(1, revisionCount),
                     baseDebounceMs: config.captureDebounceMs,
                     adaptiveEnabled: config.adaptiveDebounceEnabled
                 )
@@ -358,23 +362,20 @@ extension VoiceBridgeCoordinator {
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
 
         guard !capturedText.isEmpty else {
-            // Never fail silently! Show clear rescue banner with one-key recovery.
+            // Never fail silently! Keep a compact one-line rescue pill with Return / Option+R recovery.
             nativeInterceptSessionId = nil
             nativeBeforeSnapshot = nil
             forceTranslateNowRequested = false
             SoundFeedback.play(.rescueNeeded, enabled: config.enableSoundFeedback)
             hudController.showPassiveBanner(
                 preset: preset,
-                status: "未检测到豆包上屏文字（\(targetAppName)）",
-                preview: "",
-                placeholder: "如文字已在输入框内：按 ↵ 立即强抓当前框翻译，或随时按 \(config.rescueTranslateHotkey.displayString) 救场",
-                channelBadge: badge,
-                channelBadgeWarning: true,
+                status: "未检测到上屏 · \(targetAppName)",
+                captureIndicatorWarning: true,
+                tone: .warning,
                 showWaveform: false,
                 isSpinning: false,
-                isError: true,
                 actionMode: .rescueInput,
-                autoHideAfterSeconds: 5.0
+                autoHideAfterSeconds: 4.5
             )
             return
         }
@@ -411,13 +412,11 @@ extension VoiceBridgeCoordinator {
     ) async {
         hudController.showPassiveBanner(
             preset: preset,
-            status: "正在翻译为 \(preset.name)…",
-            preview: capturedText,
-            channelBadge: channel.rawValue,
-            channelBadgeWarning: channel == .compatibleFallback,
+            status: "翻译中…",
+            captureIndicatorWarning: channel == .compatibleFallback,
+            tone: .working,
             showWaveform: false,
             isSpinning: true,
-            isError: false,
             actionMode: .none
         )
 
@@ -430,22 +429,7 @@ extension VoiceBridgeCoordinator {
                 preset: preset,
                 config: config,
                 apiKey: apiKey,
-                onPartialText: { [weak self] partial in
-                    Task { @MainActor in
-                        guard let self, self.nativeInterceptSessionId == sessionId else { return }
-                        self.hudController.showPassiveBanner(
-                            preset: preset,
-                            status: "正在生成 \(preset.shortLabel) 译文…",
-                            preview: partial,
-                            channelBadge: channel.rawValue,
-                            channelBadgeWarning: channel == .compatibleFallback,
-                            showWaveform: false,
-                            isSpinning: true,
-                            isError: false,
-                            actionMode: .none
-                        )
-                    }
-                }
+                onPartialText: nil
             )
 
             guard !Task.isCancelled, nativeInterceptSessionId == sessionId else { return }
@@ -508,18 +492,46 @@ extension VoiceBridgeCoordinator {
                 }
             }
 
-            cancelNativeIntercept(hideHUD: true)
+            cancelNativeIntercept(hideHUD: false)
             SoundFeedback.play(.translated, enabled: config.enableSoundFeedback)
 
-            let speedTag = "\(translationLatencyMs) ms"
+            let speedTag = "\(translationLatencyMs)ms"
             if replacedInPlace {
-                showToastIfEnabled("✓ 已替换为 \(preset.shortLabel) 译文（\(speedTag)）", durationSeconds: 1.2)
+                if config.showToastNotifications {
+                    hudController.showPassiveBanner(
+                        preset: preset,
+                        status: "✓ 已替换 · \(speedTag)",
+                        tone: .success,
+                        showWaveform: false,
+                        isSpinning: false,
+                        actionMode: .none,
+                        autoHideAfterSeconds: 0.9
+                    )
+                } else {
+                    hudController.hide()
+                }
             } else if !focusUnchanged {
                 pasteboardService.copyPlainText(translated)
-                showToastIfEnabled("✓ 已切换窗口，译文已复制（按 ⌘V 粘贴 · \(speedTag)）", durationSeconds: 2.2, force: true)
+                hudController.showPassiveBanner(
+                    preset: preset,
+                    status: "已切窗 · 译文已复制 (⌘V)",
+                    tone: .warning,
+                    showWaveform: false,
+                    isSpinning: false,
+                    actionMode: .none,
+                    autoHideAfterSeconds: 2.0
+                )
             } else {
                 pasteboardService.copyPlainText(translated)
-                showToastIfEnabled("✓ 译文已复制（\(targetAppName)请按 ⌘V 粘贴 · \(speedTag)）", durationSeconds: 2.2, force: true)
+                hudController.showPassiveBanner(
+                    preset: preset,
+                    status: "译文已复制 · 请按 ⌘V",
+                    tone: .warning,
+                    showWaveform: false,
+                    isSpinning: false,
+                    actionMode: .none,
+                    autoHideAfterSeconds: 2.0
+                )
             }
         } catch is CancellationError {
             return
@@ -544,12 +556,9 @@ extension VoiceBridgeCoordinator {
             hudController.showPassiveBanner(
                 preset: preset,
                 status: error.localizedDescription,
-                preview: capturedText,
-                channelBadge: "可按 ↵ 重试",
-                channelBadgeWarning: true,
+                tone: .error,
                 showWaveform: false,
                 isSpinning: false,
-                isError: true,
                 actionMode: .retry(sourceText: capturedText)
             )
             nativeInterceptSessionId = nil

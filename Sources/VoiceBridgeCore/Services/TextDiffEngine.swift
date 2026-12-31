@@ -94,11 +94,13 @@ public enum TextDiffEngine {
         )
     }
 
-    /// Computes an adaptive stabilization debounce so short phrases & whole-block paste commits
-    /// trigger noticeably faster while long streaming ASR drafts still wait for Doubao to finish polishing.
+    /// Computes a revision-aware adaptive debounce so VoiceBridge ALWAYS waits for Doubao's
+    /// smart-organization pass to finish before translating, while firing rapidly once a
+    /// polished revision lands.
     public static func computeAdaptiveDebounceSeconds(
         channel: CaptureChannelKind,
         textLength: Int,
+        revisionCount: Int = 1,
         baseDebounceMs: Int,
         adaptiveEnabled: Bool
     ) -> Double {
@@ -107,15 +109,18 @@ public enum TextDiffEngine {
 
         switch channel {
         case .pasteboardCommit:
-            // Doubao's Cmd+V commit arrives as an already-polished block -> trigger almost immediately.
-            return min(clampedBase, 0.16)
+            // Doubao typically commits the organized text via Cmd+V as a polished block.
+            return revisionCount >= 2 ? min(clampedBase, 0.22) : min(clampedBase, 0.34)
         case .compatibleFallback:
-            return 0.10
+            return 0.15
         case .accessibilityDiff:
+            if revisionCount >= 2 {
+                // Observed an in-place rewrite (Doubao replaced raw ASR draft with organized text) -> translate fast!
+                return min(clampedBase, 0.24)
+            }
+            // Only seen first draft so far: give Doubao enough time to finish smart organization.
             if textLength <= 14 {
-                return min(clampedBase, 0.28)
-            } else if textLength <= 45 {
-                return min(clampedBase, 0.42)
+                return min(clampedBase, 0.52)
             } else {
                 return clampedBase
             }

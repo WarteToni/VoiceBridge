@@ -82,26 +82,40 @@ final class TextDiffEngineTests: XCTestCase {
         XCTAssertEqual(delta?.insertedText, "简短新内容")
     }
 
-    func testAdaptiveDebounceAcceleratesPasteAndShortText() {
-        let pasteDelay = TextDiffEngine.computeAdaptiveDebounceSeconds(
+    func testAdaptiveDebounceWaitsForDoubaoPolishThenAccelerates() {
+        let pasteFirst = TextDiffEngine.computeAdaptiveDebounceSeconds(
             channel: .pasteboardCommit,
             textLength: 40,
+            revisionCount: 1,
             baseDebounceMs: 680,
             adaptiveEnabled: true
         )
-        XCTAssertEqual(pasteDelay, 0.16, accuracy: 0.001)
+        XCTAssertEqual(pasteFirst, 0.34, accuracy: 0.001)
 
-        let shortAXDelay = TextDiffEngine.computeAdaptiveDebounceSeconds(
+        // First raw AX draft waits patiently for Doubao's smart organization pass
+        let rawDraftLong = TextDiffEngine.computeAdaptiveDebounceSeconds(
             channel: .accessibilityDiff,
-            textLength: 8,
+            textLength: 40,
+            revisionCount: 1,
             baseDebounceMs: 680,
             adaptiveEnabled: true
         )
-        XCTAssertEqual(shortAXDelay, 0.28, accuracy: 0.001)
+        XCTAssertEqual(rawDraftLong, 0.68, accuracy: 0.001)
+
+        // Once Doubao rewrites the draft into polished text (revision >= 2), trigger fast
+        let polishedRevision = TextDiffEngine.computeAdaptiveDebounceSeconds(
+            channel: .accessibilityDiff,
+            textLength: 40,
+            revisionCount: 2,
+            baseDebounceMs: 680,
+            adaptiveEnabled: true
+        )
+        XCTAssertEqual(polishedRevision, 0.24, accuracy: 0.001)
 
         let disabledDelay = TextDiffEngine.computeAdaptiveDebounceSeconds(
             channel: .pasteboardCommit,
             textLength: 8,
+            revisionCount: 2,
             baseDebounceMs: 680,
             adaptiveEnabled: false
         )
