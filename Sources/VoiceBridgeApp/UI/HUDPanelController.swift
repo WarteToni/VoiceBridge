@@ -415,8 +415,10 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
             scrollView.isHidden = true
             accentStrip.isHidden = true
             statusBadgeLabel.isHidden = false
-            visualEffect.layer?.backgroundColor = NSColor(calibratedRed: 0.058, green: 0.062, blue: 0.078, alpha: 0.95).cgColor
+            visualEffect.material = .popover
+            visualEffect.layer?.backgroundColor = NSColor.clear.cgColor
             visualEffect.layer?.borderWidth = 0.8
+            visualEffect.layer?.borderColor = NSColor.separatorColor.cgColor
             topRowTopConstraint.constant = 6
 
         case .expandedCard:
@@ -429,8 +431,10 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
             scrollView.isHidden = false
             accentStrip.isHidden = false
             statusBadgeLabel.isHidden = false
-            visualEffect.layer?.backgroundColor = NSColor(calibratedRed: 0.065, green: 0.070, blue: 0.088, alpha: 0.96).cgColor
+            visualEffect.material = .popover
+            visualEffect.layer?.backgroundColor = NSColor.clear.cgColor
             visualEffect.layer?.borderWidth = 0.8
+            visualEffect.layer?.borderColor = NSColor.separatorColor.cgColor
             topRowTopConstraint.constant = 11
         }
 
@@ -575,8 +579,7 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
             backing: .buffered,
             defer: false
         )
-        panel.appearance = NSAppearance(named: .darkAqua)
-        // Always stay on top of every app, fullscreen Space, popup, and IME panel (just like Doubao's bar)
+        // Automatically follow macOS Light/Dark appearance just like Doubao Input Method
         panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.screenSaverWindow)))
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         panel.isOpaque = false
@@ -587,24 +590,21 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
 
         visualEffect = NSVisualEffectView(frame: rect)
         visualEffect.autoresizingMask = [.width, .height]
-        visualEffect.appearance = NSAppearance(named: .darkAqua)
-        visualEffect.material = .hudWindow
+        visualEffect.material = .popover
         visualEffect.blendingMode = .behindWindow
         visualEffect.state = .active
         visualEffect.wantsLayer = true
         visualEffect.layer?.cornerRadius = Self.slimPillHeight / 2
         visualEffect.layer?.masksToBounds = true
         visualEffect.layer?.borderWidth = 0
-        visualEffect.layer?.borderColor = NSColor.white.withAlphaComponent(0.16).cgColor
 
         accentStrip = NSView()
         accentStrip.wantsLayer = true
         accentStrip.isHidden = true
         accentGradient = CAGradientLayer()
         accentGradient.colors = [
-            NSColor(calibratedRed: 0.22, green: 0.74, blue: 0.97, alpha: 0.95).cgColor,
-            NSColor(calibratedRed: 0.68, green: 0.90, blue: 1.0, alpha: 0.95).cgColor,
-            NSColor(calibratedRed: 0.22, green: 0.74, blue: 0.97, alpha: 0.45).cgColor
+            NSColor(calibratedRed: 0.310, green: 0.518, blue: 1.0, alpha: 1.0).cgColor,
+            NSColor(calibratedRed: 0.450, green: 0.650, blue: 1.0, alpha: 0.85).cgColor
         ]
         accentGradient.startPoint = CGPoint(x: 0, y: 0.5)
         accentGradient.endPoint = CGPoint(x: 1, y: 0.5)
@@ -620,8 +620,8 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
 
         statusBadgeLabel = NSTextField(labelWithString: " EN ")
         statusBadgeLabel.font = .systemFont(ofSize: 10, weight: .bold)
-        statusBadgeLabel.textColor = NSColor(calibratedRed: 0.30, green: 0.80, blue: 1.0, alpha: 1)
-        statusBadgeLabel.backgroundColor = NSColor(calibratedRed: 0.22, green: 0.74, blue: 0.97, alpha: 0.16)
+        statusBadgeLabel.textColor = NSColor(calibratedRed: 0.310, green: 0.518, blue: 1.0, alpha: 1.0)
+        statusBadgeLabel.backgroundColor = NSColor(calibratedRed: 0.792, green: 0.894, blue: 1.0, alpha: 0.50)
         statusBadgeLabel.drawsBackground = true
         statusBadgeLabel.wantsLayer = true
         statusBadgeLabel.layer?.cornerRadius = 7

@@ -100,15 +100,15 @@ public struct APISettingsTab: View {
                                 } label: {
                                     Text(kind.displayName)
                                         .font(.system(size: 12, weight: selected ? .semibold : .medium))
-                                        .foregroundColor(selected ? Color(red: 0.05, green: 0.06, blue: 0.08) : VBTheme.textSecondary)
+                                        .foregroundColor(selected ? .white : VBTheme.textSecondary)
                                         .frame(maxWidth: .infinity)
                                         .padding(.vertical, 6.5)
                                         .background(
                                             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                                .fill(selected ? Color.white.opacity(0.94) : VBTheme.inputWell)
+                                                .fill(selected ? VBTheme.accentIce : VBTheme.inputWell)
                                                 .overlay(
                                                     RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                                        .stroke(Color.white.opacity(selected ? 0.2 : 0.08), lineWidth: 0.7)
+                                                        .stroke(selected ? VBTheme.accentIce : VBTheme.borderSubtle, lineWidth: 0.75)
                                                 )
                                         )
                                 }

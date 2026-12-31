@@ -1,9 +1,11 @@
 import AppKit
 import QuartzCore
 
-/// Ultra-slim, pure-vector obsidian waveform pill (`height = 32 pt`) designed to float
-/// horizontally centered directly above Doubao's voice input bar.
-/// 100% CoreGraphics / CAShapeLayer / CAGradientLayer geometry — zero raster assets.
+/// Ultra-slim, pure-vector waveform pill (`height = 32 pt`) styled with Doubao Input Method's
+/// native adaptive macOS palette:
+/// - Light Mode: crisp white frosted pill (#FFFFFF) + Doubao Blue (#4F84FF) waveform & badge (#CAE4FF48)
+/// - Dark Mode: sleek graphite pill (#242528) + Doubao Dark Blue (#5B8CFF) waveform & badge
+/// 100% CoreGraphics / CAShapeLayer / CAGradientLayer vector geometry — zero raster assets.
 @MainActor
 public final class VectorWavePillView: NSView {
     public enum Mode: Equatable {
@@ -14,10 +16,7 @@ public final class VectorWavePillView: NSView {
     }
 
     private let basePill = CAShapeLayer()
-    private let topGloss = CAGradientLayer()
-    private let topGlossMask = CAShapeLayer()
-    private let rimGradient = CAGradientLayer()
-    private let rimMask = CAShapeLayer()
+    private let rimStroke = CAShapeLayer()
 
     // Left pure-vector language capsule badge
     private let langPillLayer = CAShapeLayer()
@@ -51,6 +50,13 @@ public final class VectorWavePillView: NSView {
         layoutVectorGeometry()
     }
 
+    public override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        if let mode = currentMode {
+            applyModeStyling(mode, restartAnimations: false)
+        }
+    }
+
     public static func preferredWidth(for mode: Mode) -> CGFloat {
         switch mode {
         case .listening:
@@ -68,124 +74,7 @@ public final class VectorWavePillView: NSView {
         let changed = (currentMode != mode)
         currentMode = mode
         layoutVectorGeometry()
-
-        if changed {
-            stopAnimations()
-        }
-
-        switch mode {
-        case .listening(let label, let compatible):
-            setLanguageTag(label, accent: compatible
-                ? NSColor(calibratedRed: 0.99, green: 0.76, blue: 0.24, alpha: 1)
-                : NSColor(calibratedRed: 0.30, green: 0.80, blue: 1.0, alpha: 1))
-
-            statusLabel.isHidden = true
-            shimmerTrack.isHidden = true
-            shimmerBeam.isHidden = true
-            checkGlyph.isHidden = true
-
-            let centerColor = NSColor.white
-            let midColor = compatible
-                ? NSColor(calibratedRed: 1.0, green: 0.84, blue: 0.44, alpha: 0.96)
-                : NSColor(calibratedRed: 0.72, green: 0.92, blue: 1.0, alpha: 0.96)
-            let edgeColor = compatible
-                ? NSColor(calibratedRed: 0.98, green: 0.62, blue: 0.16, alpha: 0.88)
-                : NSColor(calibratedRed: 0.22, green: 0.74, blue: 0.97, alpha: 0.88)
-
-            let midIdx = Double(waveBarCount - 1) / 2.0
-            for (idx, bar) in waveBars.enumerated() {
-                bar.isHidden = false
-                let dist = abs(Double(idx) - midIdx)
-                if dist <= 1.0 {
-                    bar.fillColor = centerColor.cgColor
-                } else if dist <= 3.0 {
-                    bar.fillColor = midColor.cgColor
-                } else {
-                    bar.fillColor = edgeColor.cgColor
-                }
-            }
-
-            rimGradient.colors = [
-                (compatible ? edgeColor : NSColor(calibratedRed: 0.34, green: 0.82, blue: 1.0, alpha: 1)).withAlphaComponent(0.55).cgColor,
-                NSColor.white.withAlphaComponent(0.14).cgColor,
-                NSColor.white.withAlphaComponent(0.05).cgColor
-            ]
-            startWaveformAnimation()
-
-        case .organizing(let label, let compatible):
-            let accent = compatible
-                ? NSColor(calibratedRed: 0.99, green: 0.76, blue: 0.24, alpha: 1)
-                : NSColor(calibratedRed: 0.30, green: 0.80, blue: 1.0, alpha: 1)
-            setLanguageTag(label, accent: accent)
-
-            waveBars.forEach { $0.isHidden = true }
-            checkGlyph.isHidden = true
-            statusLabel.isHidden = false
-            statusLabel.stringValue = "整理中"
-            statusLabel.textColor = NSColor.white.withAlphaComponent(0.86)
-
-            shimmerTrack.isHidden = false
-            shimmerBeam.isHidden = false
-            shimmerBeam.colors = [
-                accent.withAlphaComponent(0.0).cgColor,
-                accent.withAlphaComponent(0.95).cgColor,
-                NSColor.white.cgColor,
-                accent.withAlphaComponent(0.0).cgColor
-            ]
-            rimGradient.colors = [
-                accent.withAlphaComponent(0.45).cgColor,
-                NSColor.white.withAlphaComponent(0.12).cgColor,
-                NSColor.white.withAlphaComponent(0.04).cgColor
-            ]
-            startShimmerAnimation()
-
-        case .translating(let label):
-            let ice = NSColor(calibratedRed: 0.30, green: 0.82, blue: 1.0, alpha: 1)
-            setLanguageTag(label, accent: ice)
-
-            waveBars.forEach { $0.isHidden = true }
-            checkGlyph.isHidden = true
-            statusLabel.isHidden = false
-            statusLabel.stringValue = "翻译中"
-            statusLabel.textColor = NSColor(calibratedRed: 0.78, green: 0.92, blue: 1.0, alpha: 0.95)
-
-            shimmerTrack.isHidden = false
-            shimmerBeam.isHidden = false
-            shimmerBeam.colors = [
-                ice.withAlphaComponent(0.0).cgColor,
-                ice.withAlphaComponent(0.95).cgColor,
-                NSColor.white.cgColor,
-                ice.withAlphaComponent(0.0).cgColor
-            ]
-            rimGradient.colors = [
-                ice.withAlphaComponent(0.60).cgColor,
-                NSColor.white.withAlphaComponent(0.14).cgColor,
-                NSColor.white.withAlphaComponent(0.05).cgColor
-            ]
-            startShimmerAnimation()
-
-        case .success(let label, let latencyMs):
-            let emerald = NSColor(calibratedRed: 0.20, green: 0.85, blue: 0.58, alpha: 1)
-            setLanguageTag(label, accent: emerald)
-
-            waveBars.forEach { $0.isHidden = true }
-            shimmerTrack.isHidden = true
-            shimmerBeam.isHidden = true
-
-            checkGlyph.isHidden = false
-            checkGlyph.strokeColor = NSColor(calibratedRed: 0.38, green: 0.96, blue: 0.70, alpha: 1).cgColor
-
-            statusLabel.isHidden = false
-            statusLabel.stringValue = latencyMs.map { "\($0)ms" } ?? "已替换"
-            statusLabel.textColor = NSColor(calibratedRed: 0.62, green: 0.96, blue: 0.80, alpha: 0.95)
-
-            rimGradient.colors = [
-                emerald.withAlphaComponent(0.75).cgColor,
-                emerald.withAlphaComponent(0.25).cgColor,
-                NSColor.white.withAlphaComponent(0.06).cgColor
-            ]
-            animateCheckDraw()
-        }
+        applyModeStyling(mode, restartAnimations: changed)
     }
 
     public func stopAnimations() {
@@ -196,37 +85,158 @@ public final class VectorWavePillView: NSView {
         checkGlyph.removeAllAnimations()
     }
 
+    // MARK: - Doubao Adaptive Theme Resolution
+
+    private var isDarkAppearance: Bool {
+        effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+    }
+
+    private var doubaoBlue: NSColor {
+        isDarkAppearance
+            ? NSColor(calibratedRed: 0.357, green: 0.549, blue: 1.0, alpha: 1.0) // #5B8CFF
+            : NSColor(calibratedRed: 0.310, green: 0.518, blue: 1.0, alpha: 1.0) // #4F84FF
+    }
+
+    private var doubaoBlueSoftFill: NSColor {
+        isDarkAppearance
+            ? NSColor(calibratedRed: 0.357, green: 0.549, blue: 1.0, alpha: 0.20)
+            : NSColor(calibratedRed: 0.792, green: 0.894, blue: 1.0, alpha: 0.52) // #CAE4FF
+    }
+
+    private var pillFillColor: NSColor {
+        isDarkAppearance
+            ? NSColor(calibratedRed: 0.145, green: 0.149, blue: 0.161, alpha: 0.96) // #252629
+            : NSColor(calibratedRed: 1.0, green: 1.0, blue: 1.0, alpha: 0.97)     // #FFFFFF
+    }
+
+    private var pillBorderColor: NSColor {
+        isDarkAppearance
+            ? NSColor.white.withAlphaComponent(0.14)
+            : NSColor.black.withAlphaComponent(0.08)
+    }
+
+    private var primaryTextColor: NSColor {
+        isDarkAppearance
+            ? NSColor.white.withAlphaComponent(0.92)
+            : NSColor(calibratedRed: 0.063, green: 0.094, blue: 0.157, alpha: 1.0) // #101828
+    }
+
+    private var emeraldColor: NSColor {
+        isDarkAppearance
+            ? NSColor(calibratedRed: 0.204, green: 0.827, blue: 0.600, alpha: 1.0)
+            : NSColor(calibratedRed: 0.063, green: 0.686, blue: 0.459, alpha: 1.0)
+    }
+
+    private func applyModeStyling(_ mode: Mode, restartAnimations: Bool) {
+        if restartAnimations {
+            stopAnimations()
+        }
+
+        basePill.fillColor = pillFillColor.cgColor
+
+        switch mode {
+        case .listening(let label, _):
+            setLanguageTag(label, textColor: doubaoBlue, fillColor: doubaoBlueSoftFill)
+
+            statusLabel.isHidden = true
+            shimmerTrack.isHidden = true
+            shimmerBeam.isHidden = true
+            checkGlyph.isHidden = true
+
+            // Pure native Doubao blue acoustic waveform (rich center -> soft airy edges)
+            let midIdx = Double(waveBarCount - 1) / 2.0
+            for (idx, bar) in waveBars.enumerated() {
+                bar.isHidden = false
+                let dist = abs(Double(idx) - midIdx)
+                let alpha: CGFloat = dist <= 1.2 ? 1.0 : (dist <= 3.2 ? 0.78 : 0.48)
+                bar.fillColor = doubaoBlue.withAlphaComponent(alpha).cgColor
+            }
+
+            rimStroke.strokeColor = pillBorderColor.cgColor
+            if restartAnimations {
+                startWaveformAnimation()
+            }
+
+        case .organizing(let label, _):
+            setLanguageTag(label, textColor: doubaoBlue, fillColor: doubaoBlueSoftFill)
+
+            waveBars.forEach { $0.isHidden = true }
+            checkGlyph.isHidden = true
+            statusLabel.isHidden = false
+            statusLabel.stringValue = "整理中"
+            statusLabel.textColor = primaryTextColor
+
+            shimmerTrack.isHidden = false
+            shimmerTrack.fillColor = doubaoBlue.withAlphaComponent(isDarkAppearance ? 0.22 : 0.16).cgColor
+            shimmerBeam.isHidden = false
+            shimmerBeam.colors = [
+                doubaoBlue.withAlphaComponent(0.0).cgColor,
+                doubaoBlue.withAlphaComponent(0.85).cgColor,
+                doubaoBlue.cgColor,
+                doubaoBlue.withAlphaComponent(0.0).cgColor
+            ]
+            rimStroke.strokeColor = pillBorderColor.cgColor
+            if restartAnimations {
+                startShimmerAnimation()
+            }
+
+        case .translating(let label):
+            setLanguageTag(label, textColor: doubaoBlue, fillColor: doubaoBlueSoftFill)
+
+            waveBars.forEach { $0.isHidden = true }
+            checkGlyph.isHidden = true
+            statusLabel.isHidden = false
+            statusLabel.stringValue = "翻译中"
+            statusLabel.textColor = doubaoBlue
+
+            shimmerTrack.isHidden = false
+            shimmerTrack.fillColor = doubaoBlue.withAlphaComponent(isDarkAppearance ? 0.24 : 0.16).cgColor
+            shimmerBeam.isHidden = false
+            shimmerBeam.colors = [
+                doubaoBlue.withAlphaComponent(0.0).cgColor,
+                doubaoBlue.withAlphaComponent(0.95).cgColor,
+                doubaoBlue.cgColor,
+                doubaoBlue.withAlphaComponent(0.0).cgColor
+            ]
+            rimStroke.strokeColor = doubaoBlue.withAlphaComponent(isDarkAppearance ? 0.45 : 0.30).cgColor
+            if restartAnimations {
+                startShimmerAnimation()
+            }
+
+        case .success(let label, let latencyMs):
+            let greenFill = emeraldColor.withAlphaComponent(isDarkAppearance ? 0.20 : 0.14)
+            setLanguageTag(label, textColor: emeraldColor, fillColor: greenFill)
+
+            waveBars.forEach { $0.isHidden = true }
+            shimmerTrack.isHidden = true
+            shimmerBeam.isHidden = true
+
+            checkGlyph.isHidden = false
+            checkGlyph.strokeColor = emeraldColor.cgColor
+
+            statusLabel.isHidden = false
+            statusLabel.stringValue = latencyMs.map { "\($0)ms" } ?? "已替换"
+            statusLabel.textColor = emeraldColor
+
+            rimStroke.strokeColor = emeraldColor.withAlphaComponent(isDarkAppearance ? 0.45 : 0.35).cgColor
+            if restartAnimations {
+                animateCheckDraw()
+            }
+        }
+    }
+
     // MARK: - Setup & Pure Vector Geometry
 
     private func setupLayers() {
         wantsLayer = true
         guard let root = layer else { return }
 
-        // Deep obsidian capsule body — crisp on both white WeChat & dark windows
-        basePill.fillColor = NSColor(calibratedRed: 0.058, green: 0.062, blue: 0.078, alpha: 0.95).cgColor
         root.addSublayer(basePill)
 
-        // Subtle top specular glass sheen
-        topGloss.colors = [
-            NSColor.white.withAlphaComponent(0.12).cgColor,
-            NSColor.white.withAlphaComponent(0.0).cgColor
-        ]
-        topGloss.startPoint = CGPoint(x: 0.5, y: 0.0)
-        topGloss.endPoint = CGPoint(x: 0.5, y: 0.65)
-        topGloss.mask = topGlossMask
-        root.addSublayer(topGloss)
+        rimStroke.fillColor = NSColor.clear.cgColor
+        rimStroke.lineWidth = 0.9
+        root.addSublayer(rimStroke)
 
-        // Precision 1pt specular rim border
-        rimMask.fillColor = NSColor.clear.cgColor
-        rimMask.strokeColor = NSColor.white.cgColor
-        rimMask.lineWidth = 1.0
-        rimGradient.startPoint = CGPoint(x: 0.0, y: 0.0)
-        rimGradient.endPoint = CGPoint(x: 1.0, y: 1.0)
-        rimGradient.mask = rimMask
-        root.addSublayer(rimGradient)
-
-        // Left language mini pill
-        langPillLayer.fillColor = NSColor.white.withAlphaComponent(0.10).cgColor
         root.addSublayer(langPillLayer)
 
         langLabel.alignment = .center
@@ -237,14 +247,11 @@ public final class VectorWavePillView: NSView {
         langLabel.translatesAutoresizingMaskIntoConstraints = false
         addSubview(langLabel)
 
-        // Symmetric pure-vector waveform bars
         for bar in waveBars {
             bar.isHidden = true
             root.addSublayer(bar)
         }
 
-        // Sleek horizontal shimmer progress line (for organizing / translating)
-        shimmerTrack.fillColor = NSColor.white.withAlphaComponent(0.12).cgColor
         shimmerTrack.isHidden = true
         root.addSublayer(shimmerTrack)
 
@@ -254,7 +261,6 @@ public final class VectorWavePillView: NSView {
         shimmerBeam.isHidden = true
         root.addSublayer(shimmerBeam)
 
-        // Pure-vector checkmark
         checkGlyph.fillColor = NSColor.clear.cgColor
         checkGlyph.lineWidth = 1.85
         checkGlyph.lineCap = .round
@@ -289,26 +295,21 @@ public final class VectorWavePillView: NSView {
         basePill.frame = rect
         basePill.path = pillPath
 
-        topGloss.frame = rect
-        topGlossMask.frame = rect
-        topGlossMask.path = pillPath
-
-        let rimRect = rect.insetBy(dx: 0.55, dy: 0.55)
+        let rimRect = rect.insetBy(dx: 0.5, dy: 0.5)
         let rimRadius = max(1, rimRect.height / 2)
-        rimGradient.frame = rect
-        rimMask.frame = rect
-        rimMask.path = CGPath(roundedRect: rimRect, cornerWidth: rimRadius, cornerHeight: rimRadius, transform: nil)
+        rimStroke.frame = rect
+        rimStroke.path = CGPath(roundedRect: rimRect, cornerWidth: rimRadius, cornerHeight: rimRadius, transform: nil)
 
         // Left language pill (`28 x 18 pt`, centered horizontally at x = 23)
         let badgeRect = CGRect(x: 9, y: rect.midY - 9, width: 28, height: 18)
         langPillLayer.frame = rect
         langPillLayer.path = CGPath(roundedRect: badgeRect, cornerWidth: 9, cornerHeight: 9, transform: nil)
 
-        // Right 11-bar symmetric acoustic waveform (graceful bell envelope like Doubao / Wispr)
+        // Right 11-bar symmetric acoustic waveform matching Doubao's fluid blue waveform aesthetic
         let waveRegionStart: CGFloat = 48
         let waveRegionEnd: CGFloat = rect.width - 14
         let availW = max(40, waveRegionEnd - waveRegionStart)
-        let barW: CGFloat = 1.9
+        let barW: CGFloat = 2.0
         let step = (availW - barW) / CGFloat(max(1, waveBarCount - 1))
         let envelope: [CGFloat] = [4.0, 6.2, 9.2, 12.2, 14.8, 16.0, 14.8, 12.2, 9.2, 6.2, 4.0]
 
@@ -321,8 +322,8 @@ public final class VectorWavePillView: NSView {
         }
 
         // Sleek horizontal shimmer track neatly centered under the status label
-        let trackRect = CGRect(x: 50, y: 4.5, width: max(20, rect.width - 64), height: 1.8)
-        let trackPath = CGPath(roundedRect: trackRect, cornerWidth: 0.9, cornerHeight: 0.9, transform: nil)
+        let trackRect = CGRect(x: 50, y: 4.5, width: max(20, rect.width - 64), height: 1.9)
+        let trackPath = CGPath(roundedRect: trackRect, cornerWidth: 0.95, cornerHeight: 0.95, transform: nil)
         shimmerTrack.frame = rect
         shimmerTrack.path = trackPath
 
@@ -341,20 +342,20 @@ public final class VectorWavePillView: NSView {
         checkGlyph.path = checkPath
     }
 
-    private func setLanguageTag(_ raw: String, accent: NSColor) {
+    private func setLanguageTag(_ raw: String, textColor: NSColor, fillColor: NSColor) {
         let clean = raw.split(separator: "·").first.map(String.init) ?? raw
         let text = String(clean.prefix(2)).uppercased()
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = .center
         let attrs: [NSAttributedString.Key: Any] = [
             .font: NSFont.systemFont(ofSize: 9.5, weight: .bold),
-            .foregroundColor: accent,
+            .foregroundColor: textColor,
             .kern: 0.4,
             .paragraphStyle: paragraph
         ]
         langLabel.attributedStringValue = NSAttributedString(string: text, attributes: attrs)
         langLabel.sizeToFit()
-        langPillLayer.fillColor = accent.withAlphaComponent(0.16).cgColor
+        langPillLayer.fillColor = fillColor.cgColor
     }
 
     private func startWaveformAnimation() {

@@ -3,7 +3,7 @@ import SwiftUI
 import VoiceBridgeCore
 
 /// Renders deterministic, sanitized 2x Retina documentation screenshots directly from
-/// VoiceBridge's real SwiftUI views & pure-vector VectorOrbView using isolated demo data.
+/// VoiceBridge's real SwiftUI views & pure-vector VectorWavePillView using Doubao-aligned Light/Dark themes.
 @MainActor
 public enum ScreenshotRenderer {
     public static func renderAll(to outputDirectory: String) throws {
@@ -15,12 +15,14 @@ public enum ScreenshotRenderer {
         try renderSwiftUIView(
             heroBannerView(),
             size: NSSize(width: 960, height: 280),
+            appearance: .aqua,
             to: dirURL.appendingPathComponent("hero-banner.png")
         )
 
         try renderSwiftUIView(
             orbShowcaseView(),
-            size: NSSize(width: 820, height: 240),
+            size: NSSize(width: 820, height: 250),
+            appearance: .aqua,
             to: dirURL.appendingPathComponent("orb-showcase.png")
         )
 
@@ -33,15 +35,16 @@ public enum ScreenshotRenderer {
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(VBTheme.rimGradient, lineWidth: 1)
+                .stroke(Color.black.opacity(0.08), lineWidth: 1)
         )
-        .shadow(color: .black.opacity(0.45), radius: 24, y: 10)
+        .shadow(color: Color.black.opacity(0.14), radius: 22, y: 10)
         .padding(28)
-        .background(backdropGradient)
+        .background(lightBackdropGradient)
 
         try renderSwiftUIView(
             popoverCard,
             size: NSSize(width: 416, height: 598),
+            appearance: .aqua,
             to: dirURL.appendingPathComponent("menubar-popover.png")
         )
 
@@ -70,41 +73,41 @@ public enum ScreenshotRenderer {
         )
     }
 
-    private static var backdropGradient: some View {
+    private static var lightBackdropGradient: some View {
         ZStack {
             LinearGradient(
                 colors: [
-                    Color(red: 0.045, green: 0.050, blue: 0.068),
-                    Color(red: 0.070, green: 0.082, blue: 0.115),
-                    Color(red: 0.048, green: 0.055, blue: 0.078)
+                    Color(red: 0.91, green: 0.94, blue: 0.99),
+                    Color(red: 0.95, green: 0.96, blue: 0.99),
+                    Color(red: 0.90, green: 0.93, blue: 0.98)
                 ],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
             RadialGradient(
                 colors: [
-                    VBTheme.accentIce.opacity(0.14),
+                    Color(red: 0.31, green: 0.52, blue: 1.0).opacity(0.14),
                     Color.clear
                 ],
                 center: .topTrailing,
                 startRadius: 20,
-                endRadius: 540
+                endRadius: 520
             )
         }
     }
 
     private static func heroBannerView() -> some View {
         ZStack {
-            backdropGradient
+            lightBackdropGradient
             HStack(spacing: 28) {
                 BrandLogoView(size: 108)
                 VStack(alignment: .leading, spacing: 10) {
                     Text("VoiceBridge")
                         .font(.system(size: 44, weight: .bold, design: .rounded))
-                        .foregroundColor(.white)
-                    Text("豆包语音输入法的多语言翻译伴侣 · 说中文，整理后自动直出地道英文 / 德文")
+                        .foregroundColor(Color(red: 0.063, green: 0.094, blue: 0.157))
+                    Text("豆包语音输入法的原生感多语言伴侣 · 说中文，整理后自动直出地道英文 / 德文")
                         .font(.system(size: 16.5, weight: .medium))
-                        .foregroundColor(VBTheme.textSecondary)
+                        .foregroundColor(Color(red: 0.212, green: 0.255, blue: 0.325).opacity(0.85))
                     HStack(spacing: 8) {
                         pill("macOS Native Swift")
                         pill("右⇧+右⌘ 直译外语")
@@ -120,42 +123,68 @@ public enum ScreenshotRenderer {
     }
 
     private static func orbShowcaseView() -> some View {
-        ZStack {
-            // Split light (WeChat-like) & dark canvas preview so the slim wave pill is audited on both
-            HStack(spacing: 0) {
-                Color(red: 0.94, green: 0.95, blue: 0.96)
-                Color(red: 0.07, green: 0.075, blue: 0.095)
+        HStack(spacing: 0) {
+            // Left half: Light Mode (matching Doubao's white frosted bar + #4F84FF blue)
+            ZStack {
+                Color(red: 0.955, green: 0.962, blue: 0.978)
+                VStack(spacing: 24) {
+                    VStack(spacing: 8) {
+                        WavePillPreviewCell(mode: .listening(label: "EN", compatible: false), dark: false, caption: nil)
+
+                        HStack(spacing: 8) {
+                            Circle()
+                                .fill(Color(red: 0.310, green: 0.518, blue: 1.0))
+                                .frame(width: 8, height: 8)
+                            Text("豆包语音输入条")
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundColor(Color(red: 0.063, green: 0.094, blue: 0.157))
+                        }
+                        .padding(.horizontal, 22)
+                        .frame(height: 38)
+                        .background(
+                            Capsule()
+                                .fill(Color.white)
+                                .overlay(Capsule().stroke(Color.black.opacity(0.08), lineWidth: 0.8))
+                        )
+                        .shadow(color: .black.opacity(0.10), radius: 10, y: 4)
+                    }
+
+                    HStack(spacing: 18) {
+                        WavePillPreviewCell(mode: .translating(label: "EN"), dark: false, caption: "整理 / 翻译中")
+                        WavePillPreviewCell(mode: .success(label: "EN", latencyMs: 420), dark: false, caption: "已原地替换")
+                    }
+                }
             }
 
-            VStack(spacing: 26) {
-                // Top showcase: VoiceBridge slim wave pill horizontally centered directly above Doubao's bar
-                VStack(spacing: 8) {
-                    WavePillPreviewCell(mode: .listening(label: "EN", compatible: false), caption: nil)
+            // Right half: Dark Mode (matching Doubao's dark bar + #5B8CFF blue)
+            ZStack {
+                Color(red: 0.095, green: 0.098, blue: 0.112)
+                VStack(spacing: 24) {
+                    VStack(spacing: 8) {
+                        WavePillPreviewCell(mode: .listening(label: "EN", compatible: false), dark: true, caption: nil)
 
-                    HStack(spacing: 8) {
-                        Circle()
-                            .fill(VBTheme.accentIce)
-                            .frame(width: 8, height: 8)
-                        Text("豆包语音输入条")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundColor(.white.opacity(0.88))
+                        HStack(spacing: 8) {
+                            Circle()
+                                .fill(Color(red: 0.357, green: 0.549, blue: 1.0))
+                                .frame(width: 8, height: 8)
+                            Text("豆包语音输入条")
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundColor(.white.opacity(0.92))
+                        }
+                        .padding(.horizontal, 22)
+                        .frame(height: 38)
+                        .background(
+                            Capsule()
+                                .fill(Color(red: 0.145, green: 0.149, blue: 0.161))
+                                .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 0.8))
+                        )
+                        .shadow(color: .black.opacity(0.35), radius: 10, y: 4)
                     }
-                    .padding(.horizontal, 22)
-                    .frame(height: 38)
-                    .background(
-                        Capsule()
-                            .fill(Color(red: 0.09, green: 0.095, blue: 0.115).opacity(0.95))
-                            .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 0.8))
-                    )
-                    .shadow(color: .black.opacity(0.28), radius: 10, y: 4)
-                }
 
-                // Bottom row: all 4 pure-vector slim wave pill states
-                HStack(spacing: 26) {
-                    WavePillPreviewCell(mode: .listening(label: "EN", compatible: false), caption: "聆听 · 精准", darkText: true)
-                    WavePillPreviewCell(mode: .listening(label: "EN", compatible: true), caption: "聆听 · 微信兼容", darkText: true)
-                    WavePillPreviewCell(mode: .translating(label: "EN"), caption: "整理 / 翻译中", darkText: false)
-                    WavePillPreviewCell(mode: .success(label: "EN", latencyMs: 420), caption: "已原地替换", darkText: false)
+                    HStack(spacing: 18) {
+                        WavePillPreviewCell(mode: .translating(label: "EN"), dark: true, caption: "整理 / 翻译中")
+                        WavePillPreviewCell(mode: .success(label: "EN", latencyMs: 420), dark: true, caption: "已原地替换")
+                    }
                 }
             }
         }
@@ -163,14 +192,14 @@ public enum ScreenshotRenderer {
 
     private static func pill(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 11.5, weight: .medium, design: .monospaced))
-            .foregroundColor(VBTheme.textPrimary.opacity(0.92))
+            .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
+            .foregroundColor(Color(red: 0.310, green: 0.518, blue: 1.0))
             .padding(.horizontal, 11)
             .padding(.vertical, 5)
             .background(
                 Capsule()
-                    .fill(Color.white.opacity(0.07))
-                    .overlay(Capsule().stroke(Color.white.opacity(0.16), lineWidth: 0.8))
+                    .fill(Color.white.opacity(0.85))
+                    .overlay(Capsule().stroke(Color(red: 0.310, green: 0.518, blue: 1.0).opacity(0.22), lineWidth: 0.8))
             )
     }
 
@@ -183,19 +212,25 @@ public enum ScreenshotRenderer {
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(VBTheme.rimGradient, lineWidth: 1)
+                    .stroke(Color.black.opacity(0.08), lineWidth: 1)
             )
-            .shadow(color: .black.opacity(0.45), radius: 24, y: 10)
+            .shadow(color: Color.black.opacity(0.14), radius: 22, y: 10)
             .padding(28)
-            .background(backdropGradient)
+            .background(lightBackdropGradient)
 
-        try renderSwiftUIView(framed, size: NSSize(width: 866, height: 616), to: url)
+        try renderSwiftUIView(framed, size: NSSize(width: 866, height: 616), appearance: .aqua, to: url)
     }
 
-    private static func renderSwiftUIView<V: View>(_ view: V, size: NSSize, to url: URL) throws {
+    private static func renderSwiftUIView<V: View>(
+        _ view: V,
+        size: NSSize,
+        appearance: NSAppearance.Name,
+        to url: URL
+    ) throws {
+        let nsAppearance = NSAppearance(named: appearance)
         let hosting = NSHostingView(rootView: view.frame(width: size.width, height: size.height))
         hosting.frame = NSRect(origin: .zero, size: size)
-        hosting.appearance = NSAppearance(named: .darkAqua)
+        hosting.appearance = nsAppearance
 
         let window = NSWindow(
             contentRect: NSRect(origin: .zero, size: size),
@@ -203,7 +238,7 @@ public enum ScreenshotRenderer {
             backing: .buffered,
             defer: false
         )
-        window.appearance = NSAppearance(named: .darkAqua)
+        window.appearance = nsAppearance
         window.contentView = hosting
         hosting.layoutSubtreeIfNeeded()
 
@@ -256,19 +291,19 @@ public enum ScreenshotRenderer {
 
 private struct WavePillPreviewCell: View {
     let mode: VectorWavePillView.Mode
+    let dark: Bool
     let caption: String?
-    var darkText: Bool = false
 
     var body: some View {
         let width = VectorWavePillView.preferredWidth(for: mode)
-        VStack(spacing: 8) {
-            WavePillRepresentable(mode: mode)
+        VStack(spacing: 7) {
+            WavePillRepresentable(mode: mode, dark: dark)
                 .frame(width: width, height: 32)
-                .shadow(color: .black.opacity(0.32), radius: 10, y: 4)
+                .shadow(color: Color.black.opacity(dark ? 0.35 : 0.11), radius: 10, y: 4)
             if let caption {
                 Text(caption)
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundColor(darkText ? Color(red: 0.22, green: 0.24, blue: 0.30) : VBTheme.textSecondary)
+                    .foregroundColor(dark ? Color.white.opacity(0.65) : Color(red: 0.212, green: 0.255, blue: 0.325).opacity(0.75))
             }
         }
     }
@@ -276,15 +311,18 @@ private struct WavePillPreviewCell: View {
 
 private struct WavePillRepresentable: NSViewRepresentable {
     let mode: VectorWavePillView.Mode
+    let dark: Bool
 
     func makeNSView(context: Context) -> VectorWavePillView {
         let w = VectorWavePillView.preferredWidth(for: mode)
         let v = VectorWavePillView(frame: NSRect(x: 0, y: 0, width: w, height: 32))
+        v.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         v.setMode(mode)
         return v
     }
 
     func updateNSView(_ nsView: VectorWavePillView, context: Context) {
+        nsView.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         nsView.setMode(mode)
     }
 }

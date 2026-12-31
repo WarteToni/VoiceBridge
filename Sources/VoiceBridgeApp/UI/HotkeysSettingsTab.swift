@@ -118,7 +118,7 @@ public struct HotkeysSettingsTab: View {
                         .fill(coordinator.lastDetectedChordPreview.isEmpty ? VBTheme.inputWell : VBTheme.success.opacity(0.10))
                         .overlay(
                             RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                .stroke(coordinator.lastDetectedChordPreview.isEmpty ? Color.white.opacity(0.06) : VBTheme.success.opacity(0.25), lineWidth: 0.7)
+                                .stroke(coordinator.lastDetectedChordPreview.isEmpty ? VBTheme.borderSubtle : VBTheme.success.opacity(0.28), lineWidth: 0.75)
                         )
                 )
             }

@@ -60,7 +60,7 @@ public struct HotkeyRecorderView: View {
                         .fill(isRecording ? VBTheme.warning.opacity(0.12) : VBTheme.inputWell)
                         .overlay(
                             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .stroke(isRecording ? VBTheme.warning : Color.white.opacity(0.12), lineWidth: 0.8)
+                                .stroke(isRecording ? VBTheme.warning : VBTheme.borderSubtle, lineWidth: 0.85)
                         )
                 )
             }
@@ -78,7 +78,7 @@ public struct HotkeyRecorderView: View {
                     .foregroundColor(VBTheme.textTertiary)
                     .frame(width: 26, height: 26)
                     .background(VBTheme.inputWell, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).stroke(Color.white.opacity(0.08), lineWidth: 0.7))
+                    .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).stroke(VBTheme.borderSubtle, lineWidth: 0.75))
             }
             .buttonStyle(.plain)
             .help("恢复默认快捷键")

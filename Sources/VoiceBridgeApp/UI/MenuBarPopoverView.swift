@@ -29,7 +29,6 @@ public struct MenuBarPopoverView: View {
         .padding(14)
         .frame(width: 356)
         .background(VBTheme.canvas)
-        .preferredColorScheme(.dark)
     }
 
     private var headerBar: some View {
@@ -63,7 +62,7 @@ public struct MenuBarPopoverView: View {
                     .foregroundColor(VBTheme.textSecondary)
                     .frame(width: 28, height: 28)
                     .background(VBTheme.surface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(Color.white.opacity(0.08), lineWidth: 0.7))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(VBTheme.borderSubtle, lineWidth: 0.8))
             }
             .buttonStyle(.plain)
             .help("偏好设置")
@@ -74,7 +73,7 @@ public struct MenuBarPopoverView: View {
                     .foregroundColor(VBTheme.textSecondary)
                     .frame(width: 28, height: 28)
                     .background(VBTheme.surface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(Color.white.opacity(0.08), lineWidth: 0.7))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(VBTheme.borderSubtle, lineWidth: 0.8))
             }
             .buttonStyle(.plain)
             .help("退出 VoiceBridge")
@@ -191,12 +190,12 @@ public struct MenuBarPopoverView: View {
                             HStack(spacing: 6) {
                                 Text(preset.shortLabel)
                                     .font(.system(size: 10.5, weight: .bold, design: .monospaced))
-                                    .foregroundColor(isSelected ? Color(red: 0.04, green: 0.05, blue: 0.07) : VBTheme.accentSoft)
+                                    .foregroundColor(isSelected ? .white : VBTheme.accentSoft)
                                     .padding(.horizontal, 6.5)
                                     .padding(.vertical, 2)
                                     .background(
                                         Capsule()
-                                            .fill(isSelected ? Color.white : VBTheme.accentIce.opacity(0.14))
+                                            .fill(isSelected ? VBTheme.accentIce : VBTheme.accentBadgeFill)
                                     )
                                 Spacer()
                                 if isSelected {
@@ -300,7 +299,7 @@ public struct MenuBarPopoverView: View {
                                         .foregroundColor(VBTheme.accentSoft)
                                         .padding(.horizontal, 5.5)
                                         .padding(.vertical, 1.5)
-                                        .background(VBTheme.accentIce.opacity(0.14), in: Capsule())
+                                        .background(VBTheme.accentBadgeFill, in: Capsule())
                                     Text(entry.sourceText)
                                         .font(.system(size: 11))
                                         .foregroundColor(VBTheme.textSecondary)

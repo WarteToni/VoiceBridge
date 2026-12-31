@@ -74,10 +74,10 @@ public struct HistorySettingsTab: View {
                 HStack(spacing: 8) {
                     Text(item.presetShortLabel)
                         .font(.system(size: 10, weight: .bold, design: .monospaced))
-                        .foregroundColor(Color(red: 0.05, green: 0.06, blue: 0.08))
+                        .foregroundColor(.white)
                         .padding(.horizontal, 6.5)
                         .padding(.vertical, 2)
-                        .background(Color.white.opacity(0.92), in: Capsule())
+                        .background(VBTheme.accentIce, in: Capsule())
 
                     Text(item.presetName)
                         .font(.system(size: 11.5, weight: .medium))
@@ -89,7 +89,7 @@ public struct HistorySettingsTab: View {
                             .foregroundColor(VBTheme.textTertiary)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 1.5)
-                            .background(Color.white.opacity(0.05), in: Capsule())
+                            .background(VBTheme.inputWell, in: Capsule())
                     }
 
                     Spacer()

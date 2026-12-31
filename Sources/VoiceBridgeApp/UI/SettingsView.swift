@@ -57,7 +57,7 @@ public struct SettingsView: View {
         HStack(spacing: 0) {
             sidebar
             Rectangle()
-                .fill(Color.white.opacity(0.07))
+                .fill(VBTheme.divider)
                 .frame(width: 1)
             detailContent
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -65,7 +65,6 @@ public struct SettingsView: View {
         }
         .frame(width: 810, height: 560)
         .background(VBTheme.canvas)
-        .preferredColorScheme(.dark)
         .onChange(of: coordinator.config) { latest in
             if draftConfig != latest {
                 draftConfig = latest
@@ -122,10 +121,10 @@ public struct SettingsView: View {
                     .padding(.vertical, 8.5)
                     .background(
                         RoundedRectangle(cornerRadius: 9, style: .continuous)
-                            .fill(isSelected ? VBTheme.surfaceElevated : Color.clear)
+                            .fill(isSelected ? VBTheme.surface : Color.clear)
                             .overlay(
                                 RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                    .stroke(isSelected ? Color.white.opacity(0.09) : Color.clear, lineWidth: 0.7)
+                                    .stroke(isSelected ? VBTheme.borderSubtle : Color.clear, lineWidth: 0.75)
                             )
                     )
                 }
@@ -144,7 +143,7 @@ public struct SettingsView: View {
                         .font(.system(size: 11, weight: .medium))
                         .foregroundColor(VBTheme.textSecondary)
                 }
-                Text("v0.5 · Apple Silicon")
+                Text("v0.6 · Apple Silicon")
                     .font(.system(size: 10, design: .monospaced))
                     .foregroundColor(VBTheme.textTertiary)
                     .lineLimit(1)

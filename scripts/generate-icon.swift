@@ -4,7 +4,7 @@ import CoreGraphics
 import Foundation
 
 /// Generates a crisp multi-resolution macOS AppIcon.iconset (16..1024px)
-/// featuring VoiceBridge's Obsidian Glass squircle + precision orbital ring + 5 symmetric acoustic bars.
+/// styled in Doubao Input Method's clean blue (#4F84FF) + pure white 5-bar waveform motif.
 
 guard CommandLine.arguments.count >= 2 else {
     fputs("Usage: generate-icon.swift <output-AppIcon.icns-path>\n", stderr)
@@ -51,102 +51,73 @@ func renderIconBitmap(size: Int, scale: CGFloat = 1.0) -> NSBitmapImageRep {
     let cornerRadius = cardRect.width * 0.228
     let cardPath = CGPath(roundedRect: cardRect, cornerWidth: cornerRadius, cornerHeight: cornerRadius, transform: nil)
 
-    // Deep drop shadow
+    // Soft ambient shadow
     ctx.saveGState()
-    ctx.setShadow(offset: CGSize(width: 0, height: -s * 0.018), blur: s * 0.04, color: NSColor.black.withAlphaComponent(0.38).cgColor)
+    ctx.setShadow(offset: CGSize(width: 0, height: -s * 0.018), blur: s * 0.04, color: NSColor(calibratedRed: 0.20, green: 0.42, blue: 0.96, alpha: 0.34).cgColor)
     ctx.addPath(cardPath)
-    ctx.setFillColor(NSColor(calibratedRed: 0.055, green: 0.06, blue: 0.08, alpha: 1.0).cgColor)
+    ctx.setFillColor(NSColor(calibratedRed: 0.310, green: 0.518, blue: 1.0, alpha: 1.0).cgColor)
     ctx.fillPath()
     ctx.restoreGState()
 
-    // Obsidian vertical gradient base
+    // Signature Doubao Blue gradient (#5B94FF -> #3D6EFF)
     ctx.saveGState()
     ctx.addPath(cardPath)
     ctx.clip()
 
     let colorSpace = CGColorSpaceCreateDeviceRGB()
     let bgColors = [
-        NSColor(calibratedRed: 0.045, green: 0.048, blue: 0.065, alpha: 1.0).cgColor,
-        NSColor(calibratedRed: 0.105, green: 0.118, blue: 0.155, alpha: 1.0).cgColor
+        NSColor(calibratedRed: 0.24, green: 0.44, blue: 0.96, alpha: 1.0).cgColor,
+        NSColor(calibratedRed: 0.36, green: 0.58, blue: 1.0, alpha: 1.0).cgColor
     ] as CFArray
     if let bgGradient = CGGradient(colorsSpace: colorSpace, colors: bgColors, locations: [0.0, 1.0]) {
         ctx.drawLinearGradient(
             bgGradient,
-            start: CGPoint(x: cardRect.midX, y: cardRect.minY),
-            end: CGPoint(x: cardRect.midX, y: cardRect.maxY),
+            start: CGPoint(x: cardRect.maxX, y: cardRect.minY),
+            end: CGPoint(x: cardRect.minX, y: cardRect.maxY),
             options: []
         )
     }
 
-    // Subtle glacier-cyan ambient dome light from top
+    // Gentle top specular highlight
     let glowColors = [
-        NSColor(calibratedRed: 0.22, green: 0.74, blue: 0.97, alpha: 0.34).cgColor,
-        NSColor(calibratedRed: 0.22, green: 0.74, blue: 0.97, alpha: 0.0).cgColor
+        NSColor.white.withAlphaComponent(0.24).cgColor,
+        NSColor.white.withAlphaComponent(0.0).cgColor
     ] as CFArray
     if let glow = CGGradient(colorsSpace: colorSpace, colors: glowColors, locations: [0.0, 1.0]) {
         ctx.drawRadialGradient(
             glow,
-            startCenter: CGPoint(x: cardRect.midX, y: cardRect.maxY * 0.92),
+            startCenter: CGPoint(x: cardRect.midX, y: cardRect.maxY * 0.94),
             startRadius: 0,
-            endCenter: CGPoint(x: cardRect.midX, y: cardRect.maxY * 0.92),
-            endRadius: cardRect.width * 0.68,
+            endCenter: CGPoint(x: cardRect.midX, y: cardRect.maxY * 0.94),
+            endRadius: cardRect.width * 0.65,
             options: []
         )
     }
 
-    // Precision orbital ring
-    let ringDiameter = cardRect.width * 0.66
-    let ringRect = CGRect(
-        x: cardRect.midX - ringDiameter / 2,
-        y: cardRect.midY - ringDiameter / 2,
-        width: ringDiameter,
-        height: ringDiameter
-    )
-    ctx.setStrokeColor(NSColor.white.withAlphaComponent(0.10).cgColor)
-    ctx.setLineWidth(max(1.5, s * 0.026))
-    ctx.strokeEllipse(in: ringRect)
-
-    // Illuminated glacier-cyan 250-degree vector arc
-    let arcPath = CGMutablePath()
-    arcPath.addArc(
-        center: CGPoint(x: cardRect.midX, y: cardRect.midY),
-        radius: ringDiameter / 2,
-        startAngle: .pi * 0.15,
-        endAngle: .pi * 1.35,
-        clockwise: false
-    )
-    ctx.addPath(arcPath)
-    ctx.setStrokeColor(NSColor(calibratedRed: 0.28, green: 0.80, blue: 0.98, alpha: 0.95).cgColor)
-    ctx.setLineWidth(max(1.5, s * 0.030))
-    ctx.setLineCap(.round)
-    ctx.strokePath()
-
-    // 5 crisp symmetric diamond waveform bars in center
-    let heights: [CGFloat] = [0.13, 0.24, 0.34, 0.24, 0.13]
-    let barW = cardRect.width * 0.052
-    let gap = cardRect.width * 0.048
+    // 5 crisp symmetric white acoustic waveform bars
+    let heights: [CGFloat] = [0.16, 0.31, 0.44, 0.31, 0.16]
+    let alphas: [CGFloat] = [0.68, 0.90, 1.0, 0.90, 0.68]
+    let barW = cardRect.width * 0.062
+    let gap = cardRect.width * 0.056
     let totalW = barW * 5 + gap * 4
     let startX = cardRect.midX - totalW / 2
 
+    ctx.saveGState()
+    ctx.setShadow(offset: CGSize(width: 0, height: -s * 0.008), blur: s * 0.022, color: NSColor(calibratedRed: 0.10, green: 0.24, blue: 0.68, alpha: 0.24).cgColor)
     for (idx, hFactor) in heights.enumerated() {
         let h = cardRect.height * hFactor
         let x = startX + CGFloat(idx) * (barW + gap)
         let barRect = CGRect(x: x, y: cardRect.midY - h / 2, width: barW, height: h)
         let barPath = CGPath(roundedRect: barRect, cornerWidth: barW / 2, cornerHeight: barW / 2, transform: nil)
         ctx.addPath(barPath)
-        if idx == 2 {
-            ctx.setFillColor(NSColor.white.cgColor)
-        } else if idx == 1 || idx == 3 {
-            ctx.setFillColor(NSColor(calibratedRed: 0.88, green: 0.96, blue: 1.0, alpha: 0.94).cgColor)
-        } else {
-            ctx.setFillColor(NSColor(calibratedRed: 0.28, green: 0.80, blue: 0.98, alpha: 0.92).cgColor)
-        }
+        ctx.setFillColor(NSColor.white.withAlphaComponent(alphas[idx]).cgColor)
         ctx.fillPath()
     }
+    ctx.restoreGState()
 
-    // Crisp hairline specular glass rim border
+    // Subtle glass rim border
     ctx.addPath(cardPath)
-    ctx.setStrokeColor(NSColor.white.withAlphaComponent(0.24).cgColor)
+    ctx.setStrokeColor(NSColor.white.withAlphaComponent(0.28).cgColor)
     ctx.setLineWidth(max(1.0, s * 0.012))
     ctx.strokePath()
 

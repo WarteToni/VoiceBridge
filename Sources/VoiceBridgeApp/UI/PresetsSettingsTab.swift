@@ -60,7 +60,7 @@ public struct PresetsSettingsTab: View {
                         .background(
                             RoundedRectangle(cornerRadius: 8, style: .continuous)
                                 .fill(VBTheme.inputWell)
-                                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(Color.white.opacity(0.08), lineWidth: 0.7))
+                                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(VBTheme.borderSubtle, lineWidth: 0.75))
                         )
                     }
                     .buttonStyle(.plain)
@@ -82,11 +82,11 @@ public struct PresetsSettingsTab: View {
                             HStack(spacing: 8) {
                                 Text(preset.shortLabel)
                                     .font(.system(size: 10, weight: .bold, design: .monospaced))
-                                    .foregroundColor(isActive ? Color(red: 0.05, green: 0.06, blue: 0.08) : VBTheme.accentSoft)
+                                    .foregroundColor(isActive ? .white : VBTheme.accentSoft)
                                     .padding(.horizontal, 6)
                                     .padding(.vertical, 2)
                                     .background(
-                                        Capsule().fill(isActive ? Color.white : VBTheme.accentIce.opacity(0.14))
+                                        Capsule().fill(isActive ? VBTheme.accentIce : VBTheme.accentBadgeFill)
                                     )
                                 Text(preset.name)
                                     .font(.system(size: 12, weight: isEditing ? .semibold : .regular))
@@ -142,7 +142,7 @@ public struct PresetsSettingsTab: View {
                 .frame(width: 218)
 
                 Rectangle()
-                    .fill(Color.white.opacity(0.08))
+                    .fill(VBTheme.divider)
                     .frame(width: 1)
 
                 if let idx = draftConfig.presets.firstIndex(where: { $0.id == selectedPresetId }) {
@@ -182,7 +182,7 @@ public struct PresetsSettingsTab: View {
                             .frame(height: 66)
                             .padding(7)
                             .background(VBTheme.inputWell, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(Color.white.opacity(0.09), lineWidth: 0.7))
+                            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(VBTheme.borderSubtle, lineWidth: 0.75))
 
                         HStack(spacing: 8) {
                             Button("设为当前预设并保存") {

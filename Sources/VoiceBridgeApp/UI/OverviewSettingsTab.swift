@@ -125,7 +125,7 @@ public struct OverviewSettingsTab: View {
                     .frame(height: 62)
                     .padding(8)
                     .background(VBTheme.inputWell, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(Color.white.opacity(0.09), lineWidth: 0.8))
+                    .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(VBTheme.borderSubtle, lineWidth: 0.8))
 
                 HStack(spacing: 10) {
                     Button {
