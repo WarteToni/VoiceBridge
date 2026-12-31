@@ -505,6 +505,7 @@ extension VoiceBridgeCoordinator {
                         showWaveform: false,
                         isSpinning: false,
                         actionMode: .none,
+                        latencyMs: translationLatencyMs,
                         autoHideAfterSeconds: 0.9
                     )
                 } else {

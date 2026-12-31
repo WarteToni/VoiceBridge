@@ -20,8 +20,8 @@ public enum PassiveHUDTone: Equatable {
 }
 
 private enum HUDVisualForm {
-    case orb
-    case compactPill
+    case wavePill
+    case alertPill
     case expandedCard
 }
 
@@ -46,10 +46,10 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
     public var onOpenSettingsRequested: (() -> Void)?
     public var onPrimaryActionRequested: ((PassiveHUDActionMode) -> Void)?
 
-    private static let orbDiameter: CGFloat = 40
-    private static let compactPillHeight: CGFloat = 40
-    private static let compactMinWidth: CGFloat = 192
-    private static let compactMaxWidth: CGFloat = 440
+    private static let slimPillHeight: CGFloat = 32
+    private static let alertPillHeight: CGFloat = 36
+    private static let alertMinWidth: CGFloat = 210
+    private static let alertMaxWidth: CGFloat = 440
     private static let expandedCardWidth: CGFloat = 480
     private static let expandedCardHeight: CGFloat = 116
 
@@ -57,7 +57,7 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
     private var visualEffect: NSVisualEffectView!
     private var accentStrip: NSView!
     private var accentGradient: CAGradientLayer!
-    private var orbView: VectorOrbView!
+    private var wavePillView: VectorWavePillView!
     private var topRow: NSStackView!
     private var divider: NSBox!
     private var scrollView: NSScrollView!
@@ -73,14 +73,13 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
     private var copyButton: NSButton!
     private var settingsButton: NSButton!
 
-    private var topRowLeadingConstraint: NSLayoutConstraint!
     private var topRowTopConstraint: NSLayoutConstraint!
 
     private var lastErrorSourceText: String?
     private var activePassiveMode: PassiveHUDActionMode = .none
     private var autoHideWorkItem: DispatchWorkItem?
     private var anchorRecheckItems: [DispatchWorkItem] = []
-    private var currentForm: HUDVisualForm = .orb
+    private var currentForm: HUDVisualForm = .wavePill
     private var lastDoubaoBarFrame: NSRect?
     private var lastDoubaoBarSeenAt: Date?
 
@@ -118,7 +117,7 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
         lastErrorSourceText = nil
 
         applyVisualForm(.expandedCard, targetWidth: Self.expandedCardWidth, animated: false)
-        positionPanelNearDoubaoOrScreen(panel, form: .expandedCard, preferCenterBottom: true)
+        positionPanelAboveDoubaoOrCenter(panel, form: .expandedCard, preferHighCenter: true)
         update(preset: preset, state: state)
 
         panel.alphaValue = 0
@@ -133,9 +132,9 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
         }
     }
 
-    /// Shows a minimalist pure-vector circular orb (`38 x 38 pt`) anchored right next to Doubao's
-    /// voice input bar for all normal voice-translation states (listening / organizing / translating / done).
-    /// Smoothly expands into a compact pill ONLY on actionable errors/rescue, or a card for read-only selection results.
+    /// Shows a minimalist, pure-vector slim waveform pill (`height = 32 pt`) centered directly
+    /// above Doubao's voice input bar for all normal voice-translation states.
+    /// Smoothly expands into an alert pill ONLY on actionable errors/rescue, or a card for read-only selection results.
     public func showPassiveBanner(
         preset: TranslationPreset,
         status: String,
@@ -145,6 +144,7 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
         showWaveform: Bool,
         isSpinning: Bool,
         actionMode: PassiveHUDActionMode = .none,
+        latencyMs: Int? = nil,
         autoHideAfterSeconds: Double? = nil
     ) {
         cancelPendingTimers()
@@ -155,35 +155,33 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
         activePassiveMode = actionMode
 
         let bodyText = expandedBodyText?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let needsPillForAlert = (tone == .error) || (tone == .warning && !isSpinning)
+        let needsAlertPill = (tone == .error) || (tone == .warning && !isSpinning)
 
         let targetForm: HUDVisualForm
         if !bodyText.isEmpty {
             targetForm = .expandedCard
-        } else if needsPillForAlert {
-            targetForm = .compactPill
+        } else if needsAlertPill {
+            targetForm = .alertPill
         } else {
-            targetForm = .orb
+            targetForm = .wavePill
         }
 
-        // Update pure-vector orb mode
+        // Configure pure-vector slim waveform pill mode
         let isCompatible = captureIndicatorWarning ?? false
+        let pillMode: VectorWavePillView.Mode
         switch tone {
         case .success:
-            orbView.setMode(.success)
-        case .error:
-            orbView.setMode(.error)
-        case .warning where !isSpinning:
-            orbView.setMode(.warning)
+            pillMode = .success(label: preset.shortLabel, latencyMs: latencyMs)
         default:
             if showWaveform {
-                orbView.setMode(.listening(label: preset.shortLabel, compatibleWarning: isCompatible))
+                pillMode = .listening(label: preset.shortLabel, compatible: isCompatible)
+            } else if status.contains("翻译") {
+                pillMode = .translating(label: preset.shortLabel)
             } else {
-                orbView.setMode(.working(label: preset.shortLabel, compatibleWarning: isCompatible))
+                pillMode = .organizing(label: preset.shortLabel, compatible: isCompatible)
             }
         }
 
-        // Update pill / card subviews when expanded beyond pure orb
         statusBadgeLabel.stringValue = " \(preset.shortLabel) "
         statusMessageLabel.stringValue = status
         statusMessageLabel.textColor = color(for: tone)
@@ -193,18 +191,20 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
         spinner.isHidden = true
 
         switch targetForm {
-        case .orb:
+        case .wavePill:
+            wavePillView.setMode(pillMode)
             textView.isEditable = false
             textView.string = ""
             placeholderLabel.isHidden = true
-            applyVisualForm(.orb, targetWidth: Self.orbDiameter, animated: wasVisible)
+            let idealW = VectorWavePillView.preferredWidth(for: pillMode)
+            applyVisualForm(.wavePill, targetWidth: idealW, animated: wasVisible)
 
-        case .compactPill:
+        case .alertPill:
             textView.isEditable = false
             textView.string = ""
             placeholderLabel.isHidden = true
-            let idealWidth = computeCompactPillWidth()
-            applyVisualForm(.compactPill, targetWidth: idealWidth, animated: wasVisible)
+            let idealW = computeAlertPillWidth()
+            applyVisualForm(.alertPill, targetWidth: idealW, animated: wasVisible)
 
         case .expandedCard:
             textView.isEditable = false
@@ -213,7 +213,7 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
             applyVisualForm(.expandedCard, targetWidth: Self.expandedCardWidth, animated: wasVisible)
         }
 
-        positionPanelNearDoubaoOrScreen(panel, form: targetForm, preferCenterBottom: false)
+        positionPanelAboveDoubaoOrCenter(panel, form: targetForm, preferHighCenter: false)
 
         if !wasVisible {
             panel.alphaValue = 0
@@ -222,7 +222,7 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
                 ctx.duration = 0.12
                 panel.animator().alphaValue = 1
             }
-            // Doubao's voice bar often appears ~100-250ms after hotkey down; re-anchor smoothly once visible.
+            // Doubao's voice bar appears ~100-250ms after hotkey down; smoothly center above it once visible.
             scheduleDoubaoAnchorRecheck(for: targetForm)
         } else {
             panel.orderFrontRegardless()
@@ -331,7 +331,7 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
     public func hide() {
         cancelPendingTimers()
         activePassiveMode = .none
-        orbView?.stopAnimations()
+        wavePillView?.stopAnimations()
         spinner?.stopAnimation(nil)
         waveformView?.setAnimating(false, color: .systemCyan)
         panel?.orderOut(nil)
@@ -346,16 +346,16 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
         onTextCommittedChange?(tv.string)
     }
 
-    // MARK: - Doubao Voice Bar Window Anchoring
+    // MARK: - Doubao Voice Bar Top-Center Anchoring
 
     private func scheduleDoubaoAnchorRecheck(for form: HUDVisualForm) {
-        for delay in [0.15, 0.34] {
+        for delay in [0.14, 0.32] {
             let item = DispatchWorkItem { [weak self] in
                 guard let self, let panel = self.panel, panel.isVisible else { return }
                 if let barRect = self.locateDoubaoVoiceBarFrame() {
                     self.lastDoubaoBarFrame = barRect
                     self.lastDoubaoBarSeenAt = Date()
-                    self.positionPanel(panel, anchoredTo: barRect, form: form, animated: true)
+                    self.positionPanel(panel, centeredAbove: barRect, animated: true)
                 }
             }
             anchorRecheckItems.append(item)
@@ -385,18 +385,15 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
                 continue
             }
 
-            // Doubao's voice bar is a compact floating strip (typically ~80-360pt wide, ~28-96pt tall)
-            guard cgRect.width >= 36, cgRect.width <= 520,
-                  cgRect.height >= 24, cgRect.height <= 120 else {
+            guard cgRect.width >= 36, cgRect.width <= 540,
+                  cgRect.height >= 22, cgRect.height <= 120 else {
                 continue
             }
-            // Ignore menu bar status items at y == 0
             if cgRect.origin.y < 30 { continue }
 
             let appKitY = primaryTop - cgRect.origin.y - cgRect.height
             let appKitRect = NSRect(x: cgRect.origin.x, y: appKitY, width: cgRect.width, height: cgRect.height)
 
-            // Prefer the lower-positioned floating voice bar over candidate panels if multiple exist
             if let existing = bestMatch {
                 if appKitRect.minY < existing.minY {
                     bestMatch = appKitRect
@@ -408,22 +405,22 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
         return bestMatch
     }
 
-    private func positionPanelNearDoubaoOrScreen(
+    private func positionPanelAboveDoubaoOrCenter(
         _ panel: NSPanel,
         form: HUDVisualForm,
-        preferCenterBottom: Bool
+        preferHighCenter: Bool
     ) {
-        if !preferCenterBottom {
+        if !preferHighCenter {
             if let liveBar = locateDoubaoVoiceBarFrame() {
                 lastDoubaoBarFrame = liveBar
                 lastDoubaoBarSeenAt = Date()
-                positionPanel(panel, anchoredTo: liveBar, form: form, animated: false)
+                positionPanel(panel, centeredAbove: liveBar, animated: false)
                 return
             }
             if let cachedBar = lastDoubaoBarFrame,
                let seenAt = lastDoubaoBarSeenAt,
                Date().timeIntervalSince(seenAt) < 600 {
-                positionPanel(panel, anchoredTo: cachedBar, form: form, animated: false)
+                positionPanel(panel, centeredAbove: cachedBar, animated: false)
                 return
             }
         }
@@ -432,42 +429,29 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
         guard let visibleFrame = screen?.visibleFrame else { return }
 
         let size = panel.frame.size
-        let x: CGFloat
-        let y: CGFloat
-        if preferCenterBottom || form == .expandedCard {
-            x = visibleFrame.midX - size.width / 2
-            y = visibleFrame.minY + 92
-        } else {
-            // Default dock right next to Doubao's bottom-center voice bar location
-            x = min(visibleFrame.maxX - size.width - 14, visibleFrame.midX + 104)
-            y = visibleFrame.minY + 34
-        }
+        // Strictly horizontally centered above Doubao's default bottom-center voice bar
+        let x = visibleFrame.midX - size.width / 2
+        let y: CGFloat = (preferHighCenter || form == .expandedCard)
+            ? visibleFrame.minY + 104
+            : visibleFrame.minY + 84
         panel.setFrameOrigin(NSPoint(x: x, y: y))
     }
 
     private func positionPanel(
         _ panel: NSPanel,
-        anchoredTo doubaoBar: NSRect,
-        form: HUDVisualForm,
+        centeredAbove doubaoBar: NSRect,
         animated: Bool
     ) {
         let size = panel.frame.size
         let screen = NSScreen.screens.first(where: { $0.frame.intersects(doubaoBar) }) ?? activeScreenForPointer()
         let visible = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
 
-        let rawX: CGFloat
-        let rawY: CGFloat
-        if form == .expandedCard {
-            rawX = doubaoBar.midX - size.width / 2
-            rawY = doubaoBar.maxY + 12
-        } else {
-            // Sit cleanly right beside Doubao's voice input bar (10pt gap, vertically centered)
-            rawX = doubaoBar.maxX + 10
-            rawY = doubaoBar.midY - size.height / 2
-        }
+        // Centered cleanly directly above Doubao's voice bar with an 8pt vertical breathing gap
+        let rawX = doubaoBar.midX - size.width / 2
+        let rawY = doubaoBar.maxY + 8
 
         let clampedX = max(visible.minX + 12, min(visible.maxX - size.width - 12, rawX))
-        let clampedY = max(visible.minY + 10, min(visible.maxY - size.height - 10, rawY))
+        let clampedY = max(visible.minY + 12, min(visible.maxY - size.height - 12, rawY))
         let targetFrame = NSRect(origin: NSPoint(x: clampedX, y: clampedY), size: size)
 
         if animated {
@@ -498,10 +482,10 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
         let cornerRadius: CGFloat
 
         switch form {
-        case .orb:
-            targetHeight = Self.orbDiameter
-            cornerRadius = Self.orbDiameter / 2
-            orbView.isHidden = false
+        case .wavePill:
+            targetHeight = Self.slimPillHeight
+            cornerRadius = Self.slimPillHeight / 2
+            wavePillView.isHidden = false
             topRow.isHidden = true
             divider.isHidden = true
             scrollView.isHidden = true
@@ -509,24 +493,23 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
             visualEffect.layer?.backgroundColor = NSColor.clear.cgColor
             visualEffect.layer?.borderWidth = 0
 
-        case .compactPill:
-            targetHeight = Self.compactPillHeight
-            cornerRadius = Self.compactPillHeight / 2
-            orbView.isHidden = false
+        case .alertPill:
+            targetHeight = Self.alertPillHeight
+            cornerRadius = Self.alertPillHeight / 2
+            wavePillView.isHidden = true
             topRow.isHidden = false
             divider.isHidden = true
             scrollView.isHidden = true
             accentStrip.isHidden = true
-            statusBadgeLabel.isHidden = true
-            visualEffect.layer?.backgroundColor = NSColor(calibratedRed: 0.055, green: 0.059, blue: 0.075, alpha: 0.94).cgColor
+            statusBadgeLabel.isHidden = false
+            visualEffect.layer?.backgroundColor = NSColor(calibratedRed: 0.058, green: 0.062, blue: 0.078, alpha: 0.95).cgColor
             visualEffect.layer?.borderWidth = 0.8
-            topRowLeadingConstraint.constant = Self.orbDiameter + 4
-            topRowTopConstraint.constant = 8
+            topRowTopConstraint.constant = 6
 
         case .expandedCard:
             targetHeight = Self.expandedCardHeight
             cornerRadius = 18
-            orbView.isHidden = true
+            wavePillView.isHidden = true
             topRow.isHidden = false
             divider.isHidden = false
             scrollView.isHidden = false
@@ -534,7 +517,6 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
             statusBadgeLabel.isHidden = false
             visualEffect.layer?.backgroundColor = NSColor(calibratedRed: 0.065, green: 0.070, blue: 0.088, alpha: 0.96).cgColor
             visualEffect.layer?.borderWidth = 0.8
-            topRowLeadingConstraint.constant = 14
             topRowTopConstraint.constant = 11
         }
 
@@ -543,7 +525,15 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
 
         let newSize = NSSize(width: targetWidth, height: targetHeight)
         if panel.frame.size != newSize {
-            let newFrame = NSRect(origin: panel.frame.origin, size: newSize)
+            // Keep center X fixed while morphing width symmetrically
+            let oldMidX = panel.frame.midX
+            let oldMinY = panel.frame.minY
+            let newFrame = NSRect(
+                x: oldMidX - targetWidth / 2,
+                y: oldMinY,
+                width: targetWidth,
+                height: targetHeight
+            )
             if animated {
                 NSAnimationContext.runAnimationGroup { ctx in
                     ctx.duration = 0.14
@@ -555,11 +545,13 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
         }
     }
 
-    private func computeCompactPillWidth() -> CGFloat {
+    private func computeAlertPillWidth() -> CGFloat {
+        statusBadgeLabel.sizeToFit()
         statusMessageLabel.sizeToFit()
         hintBadge.sizeToFit()
 
-        var width: CGFloat = Self.orbDiameter + 18
+        var width: CGFloat = 26
+        width += statusBadgeLabel.fittingSize.width + 6
         width += min(statusMessageLabel.fittingSize.width, 190) + 10
         if !primaryActionButton.isHidden {
             primaryActionButton.sizeToFit()
@@ -576,7 +568,7 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
         if !hintBadge.isHidden {
             width += hintBadge.fittingSize.width + 6
         }
-        return min(Self.compactMaxWidth, max(Self.compactMinWidth, ceil(width)))
+        return min(Self.alertMaxWidth, max(Self.alertMinWidth, ceil(width)))
     }
 
     private func color(for tone: PassiveHUDTone) -> NSColor {
@@ -584,8 +576,8 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
         case .neutral: return .labelColor
         case .working: return NSColor(calibratedRed: 0.42, green: 0.62, blue: 1.0, alpha: 1)
         case .success: return .systemGreen
-        case .warning: return .systemOrange
-        case .error: return .systemRed
+        case .warning: return NSColor(calibratedRed: 0.99, green: 0.76, blue: 0.24, alpha: 1)
+        case .error: return NSColor(calibratedRed: 0.98, green: 0.44, blue: 0.52, alpha: 1)
         }
     }
 
@@ -666,7 +658,7 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
     private func ensurePanel() {
         if panel != nil { return }
 
-        let rect = NSRect(x: 0, y: 0, width: Self.orbDiameter, height: Self.orbDiameter)
+        let rect = NSRect(x: 0, y: 0, width: 134, height: Self.slimPillHeight)
         let panel = CapturePanel(
             contentRect: rect,
             styleMask: [.borderless, .nonactivatingPanel],
@@ -687,9 +679,9 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
         visualEffect.blendingMode = .behindWindow
         visualEffect.state = .active
         visualEffect.wantsLayer = true
-        visualEffect.layer?.cornerRadius = Self.orbDiameter / 2
+        visualEffect.layer?.cornerRadius = Self.slimPillHeight / 2
         visualEffect.layer?.masksToBounds = true
-        visualEffect.layer?.borderWidth = 0.8
+        visualEffect.layer?.borderWidth = 0
         visualEffect.layer?.borderColor = NSColor.white.withAlphaComponent(0.16).cgColor
 
         accentStrip = NSView()
@@ -697,9 +689,9 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
         accentStrip.isHidden = true
         accentGradient = CAGradientLayer()
         accentGradient.colors = [
-            NSColor(calibratedRed: 0.25, green: 0.35, blue: 0.95, alpha: 0.95).cgColor,
-            NSColor(calibratedRed: 0.30, green: 0.85, blue: 1.0, alpha: 0.95).cgColor,
-            NSColor(calibratedRed: 0.56, green: 0.32, blue: 0.94, alpha: 0.95).cgColor
+            NSColor(calibratedRed: 0.22, green: 0.74, blue: 0.97, alpha: 0.95).cgColor,
+            NSColor(calibratedRed: 0.68, green: 0.90, blue: 1.0, alpha: 0.95).cgColor,
+            NSColor(calibratedRed: 0.22, green: 0.74, blue: 0.97, alpha: 0.45).cgColor
         ]
         accentGradient.startPoint = CGPoint(x: 0, y: 0.5)
         accentGradient.endPoint = CGPoint(x: 1, y: 0.5)
@@ -707,19 +699,19 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
         accentStrip.layer?.addSublayer(accentGradient)
         accentStrip.translatesAutoresizingMaskIntoConstraints = false
 
-        orbView = VectorOrbView(frame: NSRect(x: 0, y: 0, width: Self.orbDiameter, height: Self.orbDiameter))
-        orbView.translatesAutoresizingMaskIntoConstraints = false
+        wavePillView = VectorWavePillView(frame: rect)
+        wavePillView.translatesAutoresizingMaskIntoConstraints = false
 
         waveformView = LiveWaveformView(frame: NSRect(x: 0, y: 0, width: 20, height: 14))
         waveformView.translatesAutoresizingMaskIntoConstraints = false
 
         statusBadgeLabel = NSTextField(labelWithString: " EN ")
-        statusBadgeLabel.font = .systemFont(ofSize: 10.5, weight: .bold)
-        statusBadgeLabel.textColor = .white
-        statusBadgeLabel.backgroundColor = NSColor(calibratedRed: 0.27, green: 0.35, blue: 0.86, alpha: 1.0)
+        statusBadgeLabel.font = .systemFont(ofSize: 10, weight: .bold)
+        statusBadgeLabel.textColor = NSColor(calibratedRed: 0.30, green: 0.80, blue: 1.0, alpha: 1)
+        statusBadgeLabel.backgroundColor = NSColor(calibratedRed: 0.22, green: 0.74, blue: 0.97, alpha: 0.16)
         statusBadgeLabel.drawsBackground = true
         statusBadgeLabel.wantsLayer = true
-        statusBadgeLabel.layer?.cornerRadius = 6
+        statusBadgeLabel.layer?.cornerRadius = 7
         statusBadgeLabel.layer?.masksToBounds = true
         statusBadgeLabel.translatesAutoresizingMaskIntoConstraints = false
 
@@ -730,7 +722,7 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
         spinner.translatesAutoresizingMaskIntoConstraints = false
 
         statusMessageLabel = NSTextField(labelWithString: "")
-        statusMessageLabel.font = .systemFont(ofSize: 12, weight: .medium)
+        statusMessageLabel.font = .systemFont(ofSize: 11.5, weight: .medium)
         statusMessageLabel.lineBreakMode = .byTruncatingTail
         statusMessageLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         statusMessageLabel.translatesAutoresizingMaskIntoConstraints = false
@@ -815,14 +807,13 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
         divider.translatesAutoresizingMaskIntoConstraints = false
 
         visualEffect.addSubview(accentStrip)
-        visualEffect.addSubview(orbView)
+        visualEffect.addSubview(wavePillView)
         visualEffect.addSubview(topRow)
         visualEffect.addSubview(divider)
         visualEffect.addSubview(scrollView)
         visualEffect.addSubview(placeholderLabel)
 
-        topRowLeadingConstraint = topRow.leadingAnchor.constraint(equalTo: visualEffect.leadingAnchor, constant: Self.orbDiameter + 4)
-        topRowTopConstraint = topRow.topAnchor.constraint(equalTo: visualEffect.topAnchor, constant: 7)
+        topRowTopConstraint = topRow.topAnchor.constraint(equalTo: visualEffect.topAnchor, constant: 6)
 
         NSLayoutConstraint.activate([
             accentStrip.topAnchor.constraint(equalTo: visualEffect.topAnchor),
@@ -830,16 +821,16 @@ public final class HUDPanelController: NSObject, NSTextViewDelegate {
             accentStrip.trailingAnchor.constraint(equalTo: visualEffect.trailingAnchor),
             accentStrip.heightAnchor.constraint(equalToConstant: 3),
 
-            orbView.leadingAnchor.constraint(equalTo: visualEffect.leadingAnchor),
-            orbView.topAnchor.constraint(equalTo: visualEffect.topAnchor),
-            orbView.widthAnchor.constraint(equalToConstant: Self.orbDiameter),
-            orbView.heightAnchor.constraint(equalToConstant: Self.orbDiameter),
+            wavePillView.leadingAnchor.constraint(equalTo: visualEffect.leadingAnchor),
+            wavePillView.trailingAnchor.constraint(equalTo: visualEffect.trailingAnchor),
+            wavePillView.topAnchor.constraint(equalTo: visualEffect.topAnchor),
+            wavePillView.bottomAnchor.constraint(equalTo: visualEffect.bottomAnchor),
 
             waveformView.widthAnchor.constraint(equalToConstant: 20),
             waveformView.heightAnchor.constraint(equalToConstant: 14),
 
             topRowTopConstraint,
-            topRowLeadingConstraint,
+            topRow.leadingAnchor.constraint(equalTo: visualEffect.leadingAnchor, constant: 12),
             topRow.trailingAnchor.constraint(equalTo: visualEffect.trailingAnchor, constant: -11),
             topRow.heightAnchor.constraint(equalToConstant: 24),
 

@@ -121,15 +121,17 @@ public enum ScreenshotRenderer {
 
     private static func orbShowcaseView() -> some View {
         ZStack {
-            // Split light (WeChat-like) & dark canvas preview so orb legibility is audited on both
+            // Split light (WeChat-like) & dark canvas preview so the slim wave pill is audited on both
             HStack(spacing: 0) {
                 Color(red: 0.94, green: 0.95, blue: 0.96)
                 Color(red: 0.07, green: 0.075, blue: 0.095)
             }
 
-            VStack(spacing: 20) {
-                // Top row: simulated Doubao voice bar + VoiceBridge vector orb right beside it
-                HStack(spacing: 10) {
+            VStack(spacing: 26) {
+                // Top showcase: VoiceBridge slim wave pill horizontally centered directly above Doubao's bar
+                VStack(spacing: 8) {
+                    WavePillPreviewCell(mode: .listening(label: "EN", compatible: false), caption: nil)
+
                     HStack(spacing: 8) {
                         Circle()
                             .fill(VBTheme.accentIce)
@@ -138,7 +140,7 @@ public enum ScreenshotRenderer {
                             .font(.system(size: 12, weight: .medium))
                             .foregroundColor(.white.opacity(0.88))
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, 22)
                     .frame(height: 38)
                     .background(
                         Capsule()
@@ -146,16 +148,14 @@ public enum ScreenshotRenderer {
                             .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 0.8))
                     )
                     .shadow(color: .black.opacity(0.28), radius: 10, y: 4)
-
-                    OrbPreviewCell(mode: .listening(label: "EN", compatibleWarning: false), caption: nil)
                 }
 
-                // Bottom row: all 4 pure-vector orb states side by side
-                HStack(spacing: 42) {
-                    OrbPreviewCell(mode: .listening(label: "EN", compatibleWarning: false), caption: "聆听中 · 精准", darkText: true)
-                    OrbPreviewCell(mode: .listening(label: "EN", compatibleWarning: true), caption: "聆听中 · 微信兼容", darkText: true)
-                    OrbPreviewCell(mode: .working(label: "EN", compatibleWarning: false), caption: "整理 / 翻译中", darkText: false)
-                    OrbPreviewCell(mode: .success, caption: "已原地替换", darkText: false)
+                // Bottom row: all 4 pure-vector slim wave pill states
+                HStack(spacing: 26) {
+                    WavePillPreviewCell(mode: .listening(label: "EN", compatible: false), caption: "聆听 · 精准", darkText: true)
+                    WavePillPreviewCell(mode: .listening(label: "EN", compatible: true), caption: "聆听 · 微信兼容", darkText: true)
+                    WavePillPreviewCell(mode: .translating(label: "EN"), caption: "整理 / 翻译中", darkText: false)
+                    WavePillPreviewCell(mode: .success(label: "EN", latencyMs: 420), caption: "已原地替换", darkText: false)
                 }
             }
         }
@@ -254,16 +254,17 @@ public enum ScreenshotRenderer {
     }
 }
 
-private struct OrbPreviewCell: View {
-    let mode: VectorOrbView.Mode
+private struct WavePillPreviewCell: View {
+    let mode: VectorWavePillView.Mode
     let caption: String?
     var darkText: Bool = false
 
     var body: some View {
+        let width = VectorWavePillView.preferredWidth(for: mode)
         VStack(spacing: 8) {
-            OrbRepresentable(mode: mode)
-                .frame(width: 40, height: 40)
-                .shadow(color: .black.opacity(0.35), radius: 10, y: 4)
+            WavePillRepresentable(mode: mode)
+                .frame(width: width, height: 32)
+                .shadow(color: .black.opacity(0.32), radius: 10, y: 4)
             if let caption {
                 Text(caption)
                     .font(.system(size: 11, weight: .medium))
@@ -273,16 +274,17 @@ private struct OrbPreviewCell: View {
     }
 }
 
-private struct OrbRepresentable: NSViewRepresentable {
-    let mode: VectorOrbView.Mode
+private struct WavePillRepresentable: NSViewRepresentable {
+    let mode: VectorWavePillView.Mode
 
-    func makeNSView(context: Context) -> VectorOrbView {
-        let v = VectorOrbView(frame: NSRect(x: 0, y: 0, width: 40, height: 40))
+    func makeNSView(context: Context) -> VectorWavePillView {
+        let w = VectorWavePillView.preferredWidth(for: mode)
+        let v = VectorWavePillView(frame: NSRect(x: 0, y: 0, width: w, height: 32))
         v.setMode(mode)
         return v
     }
 
-    func updateNSView(_ nsView: VectorOrbView, context: Context) {
+    func updateNSView(_ nsView: VectorWavePillView, context: Context) {
         nsView.setMode(mode)
     }
 }
